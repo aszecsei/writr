@@ -1,9 +1,6 @@
 import type { AiMessage, AiResponse, AiSettings } from "./types";
 
-interface OneShotChatBody {
-  apiKey: string;
-  model: string;
-  provider: AiSettings["provider"];
+interface OneShotChatBody extends AiSettings {
   messages: AiMessage[];
   temperature: number;
   max_tokens: number;
@@ -53,7 +50,7 @@ async function postChat(
  */
 export async function describeImage(
   imageUrl: string,
-  settings: Pick<AiSettings, "apiKey" | "model" | "provider">,
+  settings: AiSettings,
   signal?: AbortSignal,
 ): Promise<string> {
   return postChat(
@@ -61,6 +58,7 @@ export async function describeImage(
       apiKey: settings.apiKey,
       model: settings.model,
       provider: settings.provider,
+      customProvider: settings.customProvider,
       messages: [
         {
           role: "system",
@@ -88,7 +86,7 @@ export async function describeImage(
 export async function summarizeChapter(
   title: string,
   content: string,
-  settings: Pick<AiSettings, "apiKey" | "model" | "provider">,
+  settings: AiSettings,
   signal?: AbortSignal,
 ): Promise<string> {
   return postChat(
@@ -96,6 +94,7 @@ export async function summarizeChapter(
       apiKey: settings.apiKey,
       model: settings.model,
       provider: settings.provider,
+      customProvider: settings.customProvider,
       messages: [
         {
           role: "system",

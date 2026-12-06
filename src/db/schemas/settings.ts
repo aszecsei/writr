@@ -1,5 +1,10 @@
 import { z } from "zod/v4";
-import { AiProviderEnum, ReasoningEffortEnum } from "./ai";
+import {
+  type AiProvider,
+  AiProviderEnum,
+  CustomProviderSettingsSchema,
+  ReasoningEffortEnum,
+} from "./ai";
 import { ProjectDictionaryIdSchema, ProjectIdSchema } from "./ids";
 import { timestamp } from "./shared";
 
@@ -79,50 +84,66 @@ export type RadioSettings = z.infer<typeof RadioSettingsSchema>;
  */
 export const DEFAULT_DISABLED_LINT_KINDS: string[] = ["Style"];
 
+const EMPTY_PROVIDER_RECORD: Record<AiProvider, string> = {
+  openrouter: "",
+  anthropic: "",
+  openai: "",
+  grok: "",
+  zai: "",
+  google: "",
+  vertex: "",
+  custom: "",
+};
+
+const DEFAULT_PROVIDER_MODELS: Record<AiProvider, string> = {
+  openrouter: "openai/gpt-4o",
+  anthropic: "claude-sonnet-4-5-20250929",
+  openai: "gpt-4o",
+  grok: "grok-3",
+  zai: "glm-4.7",
+  google: "gemini-2.5-flash",
+  vertex: "gemini-2.5-flash",
+  custom: "",
+};
+
+/**
+ * Every `Record<AiProvider, string>` field with its defaults. Zod 4 enum-keyed
+ * records are exhaustive, so a stored row or backup written before a provider
+ * existed fails to parse until {@link normalizeAppSettings} fills it in.
+ */
+const PROVIDER_RECORD_DEFAULTS = {
+  providerApiKeys: EMPTY_PROVIDER_RECORD,
+  providerModels: DEFAULT_PROVIDER_MODELS,
+  providerTtsModels: EMPTY_PROVIDER_RECORD,
+  providerTtsVoices: EMPTY_PROVIDER_RECORD,
+} as const;
+
 export const AppSettingsSchema = z.object({
   id: z.literal("app-settings"),
   enableAiFeatures: z.boolean().default(false),
   aiProvider: AiProviderEnum.default("openrouter"),
-  providerApiKeys: z.record(AiProviderEnum, z.string()).default({
-    openrouter: "",
-    anthropic: "",
-    openai: "",
-    grok: "",
-    zai: "",
-    google: "",
-    vertex: "",
-  }),
-  providerModels: z.record(AiProviderEnum, z.string()).default({
-    openrouter: "openai/gpt-4o",
-    anthropic: "claude-sonnet-4-5-20250929",
-    openai: "gpt-4o",
-    grok: "grok-3",
-    zai: "glm-4.7",
-    google: "gemini-2.5-flash",
-    vertex: "gemini-2.5-flash",
-  }),
+  providerApiKeys: z
+    .record(AiProviderEnum, z.string())
+    .default({ ...EMPTY_PROVIDER_RECORD }),
+  providerModels: z
+    .record(AiProviderEnum, z.string())
+    .default({ ...DEFAULT_PROVIDER_MODELS }),
   /**
    * Per-provider TTS model. Empty string hides the Read Aloud button.
    * Only OpenRouter is wired in the UI today; other entries exist solely
    * so the record stays a Record<AiProvider, string>.
    */
-  providerTtsModels: z.record(AiProviderEnum, z.string()).default({
-    openrouter: "",
-    anthropic: "",
-    openai: "",
-    grok: "",
-    zai: "",
-    google: "",
-    vertex: "",
-  }),
-  providerTtsVoices: z.record(AiProviderEnum, z.string()).default({
-    openrouter: "",
-    anthropic: "",
-    openai: "",
-    grok: "",
-    zai: "",
-    google: "",
-    vertex: "",
+  providerTtsModels: z
+    .record(AiProviderEnum, z.string())
+    .default({ ...EMPTY_PROVIDER_RECORD }),
+  providerTtsVoices: z
+    .record(AiProviderEnum, z.string())
+    .default({ ...EMPTY_PROVIDER_RECORD }),
+  /** Endpoint settings for the `custom` (OpenAI-compatible) provider. */
+  customProvider: CustomProviderSettingsSchema.default({
+    baseUrl: "",
+    reasoningFormat: "none",
+    maxOutputTokens: null,
   }),
   theme: z.enum(["light", "dark", "system"]).default("system"),
   primaryColor: PrimaryColorEnum.default("blue"),
@@ -190,12 +211,14 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 // ─── Settings Normalization ─────────────────────────────────────────
 
-/** Convert old per-provider API key fields to the new record format. */
+/**
+ * Bring stored or backed-up settings up to the current shape: convert the old
+ * per-provider API key fields to the record format, then give every provider
+ * record the keys of providers added since it was written.
+ */
 export function normalizeAppSettings(
   data: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (data.providerApiKeys && data.providerModels) return data;
-
   const result = { ...data };
 
   if (!result.providerApiKeys) {
@@ -224,6 +247,13 @@ export function normalizeAppSettings(
   delete result.grokApiKey;
   delete result.zaiApiKey;
   delete result.preferredModel;
+
+  for (const [field, defaults] of Object.entries(PROVIDER_RECORD_DEFAULTS)) {
+    const record = result[field];
+    if (record && typeof record === "object") {
+      result[field] = { ...defaults, ...record };
+    }
+  }
 
   return result;
 }

@@ -18,6 +18,7 @@ import { updateAppSettings } from "@/db/operations";
 import type {
   AiProvider,
   AppSettings,
+  CustomReasoningFormat,
   EditorWidth,
   GoalCountdownDisplay,
   NeutralColor,
@@ -79,6 +80,9 @@ export interface AppSettingsDraft {
   providerModels: Record<AiProvider, string>;
   providerTtsModels: Record<AiProvider, string>;
   providerTtsVoices: Record<AiProvider, string>;
+  customBaseUrl: string;
+  customReasoningFormat: CustomReasoningFormat;
+  customMaxOutputTokens: number | null;
   debugMode: boolean;
   streamResponses: boolean;
   reasoningEffort: ReasoningEffort;
@@ -121,10 +125,14 @@ export const DEFAULT_APP_SETTINGS_DRAFT: AppSettingsDraft = {
     zai: "",
     google: "",
     vertex: "",
+    custom: "",
   },
   providerModels: getDefaultProviderModels(),
   providerTtsModels: getDefaultProviderTtsModels(),
   providerTtsVoices: getDefaultProviderTtsVoices(),
+  customBaseUrl: "",
+  customReasoningFormat: "none",
+  customMaxOutputTokens: null,
   debugMode: false,
   streamResponses: true,
   reasoningEffort: "medium",
@@ -159,6 +167,9 @@ function settingsToDraft(settings: AppSettings): AppSettingsDraft {
     providerModels: settings.providerModels,
     providerTtsModels: settings.providerTtsModels,
     providerTtsVoices: settings.providerTtsVoices,
+    customBaseUrl: settings.customProvider.baseUrl,
+    customReasoningFormat: settings.customProvider.reasoningFormat,
+    customMaxOutputTokens: settings.customProvider.maxOutputTokens,
     debugMode: settings.debugMode,
     streamResponses: settings.streamResponses,
     reasoningEffort: settings.reasoningEffort,
@@ -198,6 +209,13 @@ function draftToUpdatePayload(
     providerModels: draft.providerModels,
     providerTtsModels: draft.providerTtsModels,
     providerTtsVoices: draft.providerTtsVoices,
+    // Trimmed: `new URL()` accepts surrounding spaces, but the SDK appends
+    // request paths to the raw string.
+    customProvider: {
+      baseUrl: draft.customBaseUrl.trim(),
+      reasoningFormat: draft.customReasoningFormat,
+      maxOutputTokens: draft.customMaxOutputTokens,
+    },
     debugMode: draft.debugMode,
     streamResponses: draft.streamResponses,
     reasoningEffort: draft.reasoningEffort,

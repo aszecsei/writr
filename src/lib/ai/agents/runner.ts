@@ -1,5 +1,6 @@
 import { match } from "ts-pattern";
 import type { AppSettings } from "@/db/schemas";
+import { resolveConnection } from "../providers";
 import type {
   ToolCallEntry,
   ToolCallPayload,
@@ -198,17 +199,13 @@ export function resolveAgentModel(
 
   if (override) {
     return {
-      provider: override.provider,
-      model: override.model,
-      apiKey: settings.providerApiKeys[override.provider],
+      ...resolveConnection(settings, override.provider, override.model),
       reasoningEffort: override.reasoningEffort ?? settings.reasoningEffort,
     };
   }
 
   return {
-    provider: settings.aiProvider,
-    model: settings.providerModels[settings.aiProvider],
-    apiKey: settings.providerApiKeys[settings.aiProvider],
+    ...resolveConnection(settings),
     reasoningEffort: settings.reasoningEffort,
   };
 }
@@ -274,6 +271,7 @@ export async function runAgent(
       apiKey: model.apiKey,
       model: model.model,
       provider: model.provider,
+      ...(model.customProvider ? { customProvider: model.customProvider } : {}),
       messages: iterationMessages,
       temperature: 0.5,
       max_tokens: 24 * 1024,

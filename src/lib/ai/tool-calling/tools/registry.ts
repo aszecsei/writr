@@ -57,6 +57,7 @@ import type {
   WorldbuildingDocId,
 } from "@/db/schemas";
 import { summarizeChapter } from "@/lib/ai/client";
+import { getConnectionError, resolveConnection } from "@/lib/ai/providers";
 import { buildNameMap, serializeOutlineGrid } from "@/lib/ai/serialize";
 import { splitParagraphs } from "@/lib/text/split-paragraphs";
 import { defineTool, type ToolExecutionContext } from "../types";
@@ -374,23 +375,18 @@ const CATEGORY_ADAPTERS: Record<ReadCategory, CategoryAdapter> = {
       // Cache miss: synthesize via a one-shot model call. Uses the global
       // default model since summaries are a utility, not part of the agent's
       // reasoning chain.
-      const settings = await getAppSettings();
-      const apiKey = settings.providerApiKeys[settings.aiProvider];
-      if (!apiKey) {
+      const connection = resolveConnection(await getAppSettings());
+      const connectionError = getConnectionError(connection);
+      if (connectionError) {
         return {
           data: null,
-          error:
-            "Cannot compute summary: no API key configured for the active provider.",
+          error: `Cannot compute summary: ${connectionError}`,
         };
       }
       let summary: string;
       try {
         summary = (
-          await summarizeChapter(chapter.title, chapter.content, {
-            apiKey,
-            model: settings.providerModels[settings.aiProvider],
-            provider: settings.aiProvider,
-          })
+          await summarizeChapter(chapter.title, chapter.content, connection)
         ).trim();
       } catch (err) {
         return {

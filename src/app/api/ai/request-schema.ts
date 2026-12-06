@@ -1,5 +1,9 @@
 import { z } from "zod/v4";
-import { AiProviderEnum } from "@/db/schemas";
+import {
+  AiProviderEnum,
+  CustomBaseUrlSchema,
+  CustomProviderSettingsSchema,
+} from "@/db/schemas";
 import { ThinkingBlockSchema } from "@/lib/ai/thinking";
 import type {
   ToolDefinitionForModel,
@@ -52,30 +56,55 @@ const ToolDefinitionSchema: z.ZodType<ToolDefinitionForModel> = z.object({
   parameters: ToolParametersSchema,
 });
 
-export const ChatRequestSchema = z.object({
-  action: z.literal("chat"),
-  apiKey: z.string().min(1),
-  model: z.string().min(1),
-  provider: AiProviderEnum.default("openrouter"),
-  messages: z.array(
-    z.object({
-      role: z.enum(["system", "user", "assistant", "tool"]),
-      content: z.union([z.string(), z.array(ContentPartSchema)]),
-      toolCalls: z.array(ToolCallSchema).optional(),
-      toolCallId: z.string().optional(),
-      thinkingBlocks: z.array(ThinkingBlockSchema).optional(),
-    }),
-  ),
-  temperature: z.number().min(0).max(2).optional(),
-  max_tokens: z.number().int().positive().optional(),
-  stream: z.boolean().optional(),
-  reasoning: z
-    .object({
-      effort: z.enum(["xhigh", "high", "medium", "low", "minimal", "none"]),
-    })
-    .optional(),
-  tools: z.array(ToolDefinitionSchema).optional(),
+/** The stored settings with the base URL held to http(s) at request time. */
+const CustomProviderRequestSchema = CustomProviderSettingsSchema.extend({
+  baseUrl: CustomBaseUrlSchema,
 });
+
+export const ChatRequestSchema = z
+  .object({
+    action: z.literal("chat"),
+    // Required for every provider except `custom`; see the refinement below.
+    apiKey: z.string(),
+    model: z.string().min(1),
+    provider: AiProviderEnum.default("openrouter"),
+    customProvider: CustomProviderRequestSchema.optional(),
+    messages: z.array(
+      z.object({
+        role: z.enum(["system", "user", "assistant", "tool"]),
+        content: z.union([z.string(), z.array(ContentPartSchema)]),
+        toolCalls: z.array(ToolCallSchema).optional(),
+        toolCallId: z.string().optional(),
+        thinkingBlocks: z.array(ThinkingBlockSchema).optional(),
+      }),
+    ),
+    temperature: z.number().min(0).max(2).optional(),
+    max_tokens: z.number().int().positive().optional(),
+    stream: z.boolean().optional(),
+    reasoning: z
+      .object({
+        effort: z.enum(["xhigh", "high", "medium", "low", "minimal", "none"]),
+      })
+      .optional(),
+    tools: z.array(ToolDefinitionSchema).optional(),
+  })
+  .superRefine((req, ctx) => {
+    if (req.provider === "custom") {
+      if (!req.customProvider) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["customProvider"],
+          message: "The custom provider needs a base URL.",
+        });
+      }
+    } else if (!req.apiKey) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["apiKey"],
+        message: `An API key is required for provider "${req.provider}".`,
+      });
+    }
+  });
 
 export const TtsRequestSchema = z.object({
   action: z.literal("tts"),

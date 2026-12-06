@@ -18,8 +18,42 @@ export const AiProviderEnum = z.enum([
   "zai",
   "google",
   "vertex",
+  "custom",
 ]);
 export type AiProvider = z.infer<typeof AiProviderEnum>;
+
+// ─── Custom (OpenAI-compatible) Provider ────────────────────────────
+
+/**
+ * How the custom provider expresses reasoning effort on the wire. Servers
+ * disagree, and some reject fields they don't know, so the user picks:
+ * nothing, OpenAI's top-level `reasoning_effort`, or OpenRouter's
+ * `reasoning` object.
+ */
+const CustomReasoningFormatEnum = z.enum([
+  "none",
+  "reasoning_effort",
+  "openrouter",
+]);
+export type CustomReasoningFormat = z.infer<typeof CustomReasoningFormatEnum>;
+
+/**
+ * Stored as a plain string, not {@link CustomBaseUrlSchema}: settings rows are
+ * written without a parse, so a strict schema here would make the whole row
+ * unreadable after a typo. The URL is validated at call time instead.
+ */
+export const CustomProviderSettingsSchema = z.object({
+  baseUrl: z.string().default(""),
+  reasoningFormat: CustomReasoningFormatEnum.default("none"),
+  /** Caps `max_tokens`; null omits the field so the server default applies. */
+  maxOutputTokens: z.number().int().positive().nullable().default(null),
+});
+export type CustomProviderSettings = z.infer<
+  typeof CustomProviderSettingsSchema
+>;
+
+/** `http(s)` only. Not `z.httpUrl()`, which rejects `localhost` and IPs. */
+export const CustomBaseUrlSchema = z.url({ protocol: /^https?$/ });
 
 // ─── Reasoning Effort ────────────────────────────────────────────────
 

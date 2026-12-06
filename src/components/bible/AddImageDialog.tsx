@@ -7,6 +7,7 @@ import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/form-styles";
 import { Modal } from "@/components/ui/Modal";
 import { useAppSettings } from "@/hooks/data/useAppSettings";
 import { describeImage } from "@/lib/ai/client";
+import { getConnectionError, resolveConnection } from "@/lib/ai/providers";
 
 interface AddImageDialogProps {
   onAdd: (url: string, caption: string) => void;
@@ -23,10 +24,12 @@ export function AddImageDialog({ onAdd, onClose }: AddImageDialogProps) {
 
   const isValidUrl = url.trim().length > 0;
 
+  const connection = settings ? resolveConnection(settings) : null;
   const showAiButton =
     settings?.enableAiFeatures &&
     isValidUrl &&
-    settings.providerApiKeys[settings.aiProvider];
+    connection &&
+    !getConnectionError(connection);
 
   function handleAdd() {
     if (!isValidUrl) return;
@@ -42,15 +45,11 @@ export function AddImageDialog({ onAdd, onClose }: AddImageDialogProps) {
   }
 
   async function handleDescribe() {
-    if (!settings) return;
+    if (!connection) return;
     setIsGenerating(true);
     setGenerateError("");
     try {
-      const result = await describeImage(url.trim(), {
-        apiKey: settings.providerApiKeys[settings.aiProvider],
-        model: settings.providerModels[settings.aiProvider],
-        provider: settings.aiProvider,
-      });
+      const result = await describeImage(url.trim(), connection);
       setCaption(result);
     } catch (err) {
       setGenerateError(

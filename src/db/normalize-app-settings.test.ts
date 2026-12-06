@@ -16,6 +16,9 @@ describe("normalizeAppSettings", () => {
       openai: "",
       grok: "",
       zai: "",
+      google: "",
+      vertex: "",
+      custom: "",
     });
     expect(result.providerModels).toEqual(
       expect.objectContaining({ openrouter: "custom/model" }),
@@ -24,12 +27,28 @@ describe("normalizeAppSettings", () => {
     expect(result.anthropicApiKey).toBeUndefined();
   });
 
-  it("returns data unchanged if already in new format", () => {
+  it("fills provider keys missing from records already in the new format", () => {
     const data: Record<string, unknown> = {
       providerApiKeys: { openrouter: "x" },
       providerModels: { openrouter: "y" },
+      providerTtsVoices: { openrouter: "alloy" },
     };
     const result = normalizeAppSettings(data);
-    expect(result).toBe(data);
+    expect(result.providerApiKeys).toMatchObject({
+      openrouter: "x",
+      vertex: "",
+      custom: "",
+    });
+    expect(result.providerModels).toMatchObject({
+      openrouter: "y",
+      vertex: "gemini-2.5-flash",
+      custom: "",
+    });
+    expect(result.providerTtsVoices).toMatchObject({
+      openrouter: "alloy",
+      custom: "",
+    });
+    expect(result.providerTtsModels).toBeUndefined();
+    expect(data.providerApiKeys).toEqual({ openrouter: "x" });
   });
 });

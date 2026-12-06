@@ -31,7 +31,7 @@ import {
   runAgent,
 } from "@/lib/ai/agents";
 import { getAgentBehavior } from "@/lib/ai/agents/builtins/defaults";
-import { PROVIDERS } from "@/lib/ai/providers";
+import { getConnectionError } from "@/lib/ai/providers";
 import type { AiContext, AiMessage } from "@/lib/ai/types";
 import type { RetrievalResult } from "@/lib/retrieval/types";
 import { useEditorStore } from "@/store/editorStore";
@@ -230,11 +230,8 @@ export function AiPanel() {
     });
 
     const model = resolveAgentModel(agent, settings);
-    if (!model.apiKey) {
-      throw new Error(
-        `No API key configured. Add your ${PROVIDERS[model.provider].label} API key in App Settings.`,
-      );
-    }
+    const connectionError = getConnectionError(model);
+    if (connectionError) throw new Error(connectionError);
 
     agent.agentContext.delegation = buildDelegationHost({
       depth: 0,

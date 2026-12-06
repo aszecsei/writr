@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { match, P } from "ts-pattern";
+import type { CustomReasoningFormat } from "@/db/schemas";
 import type {
   AiMessage,
   AiToolCall,
@@ -21,18 +22,35 @@ import type {
 } from "./types";
 
 /**
- * Request dialect. `openrouter` sends OpenRouter's `reasoning` object and
- * `max_tokens` (also used for Grok and z.ai, unchanged). `openai` speaks the
- * native Chat Completions API: `max_completion_tokens`, and
- * `reasoning_effort` for reasoning models only.
+ * Request dialect.
+ * - `openrouter` sends OpenRouter's `reasoning` object and `max_tokens` (also
+ *   used for Grok and z.ai, unchanged).
+ * - `openai` speaks the native Chat Completions API: `max_completion_tokens`,
+ *   and `reasoning_effort` for reasoning models only.
+ * - `compatible` is the user-configured custom endpoint. It sends only fields
+ *   generic OpenAI-compatible servers accept, with `max_tokens` and the
+ *   reasoning parameter controlled by the user's settings.
  */
-type OpenAiDialect = "openrouter" | "openai";
-
-interface OpenAiAdapterConfig {
+type OpenAiAdapterConfig = {
   baseURL: string;
-  dialect: OpenAiDialect;
   defaultHeaders?: Record<string, string>;
-}
+} & (
+  | { dialect: "openrouter" | "openai" }
+  | {
+      dialect: "compatible";
+      reasoningFormat: CustomReasoningFormat;
+      /** Caps `max_tokens`; null omits the field. */
+      maxOutputTokens: number | null;
+    }
+);
+
+type CompatibleConfig = Extract<OpenAiAdapterConfig, { dialect: "compatible" }>;
+
+/**
+ * Sent as the bearer token when a custom endpoint has no key. The SDK throws
+ * on a blank key, and local servers such as Ollama ignore the header.
+ */
+const KEYLESS_API_KEY = "not-needed";
 
 function normalizeFinishReason(raw: string | null | undefined): FinishReason {
   return match(raw)
@@ -92,15 +110,19 @@ function isOpenAiReasoningModel(model: string): boolean {
   return /^(o\d|gpt-5)/.test(model);
 }
 
+/** Clamp the repo's wider effort scale onto `low` / `medium` / `high`. */
+function clampReasoningEffort(effort: string): string {
+  if (effort === "minimal") return "low";
+  if (effort === "xhigh") return "high";
+  return effort;
+}
+
 /**
  * o-series models accept only `low` / `medium` / `high`; clamp the repo's
  * wider scale onto that range. GPT-5 models take the value as-is.
  */
 function toOpenAiReasoningEffort(model: string, effort: string): string {
-  if (!/^o\d/.test(model)) return effort;
-  if (effort === "minimal") return "low";
-  if (effort === "xhigh") return "high";
-  return effort;
+  return /^o\d/.test(model) ? clampReasoningEffort(effort) : effort;
 }
 
 function buildOpenAiSamplingParams(params: CompletionParams): object {
@@ -137,6 +159,45 @@ function buildOpenRouterReasoningParam(params: CompletionParams): object {
     };
   }
   return { reasoning: params.reasoning };
+}
+
+/**
+ * The `compatible` dialect's reasoning parameter, in the format the user chose.
+ * `reasoning_effort` is clamped to `low` / `medium` / `high`, the values every
+ * server that takes the field understands.
+ */
+function buildCompatibleReasoningParam(
+  params: CompletionParams,
+  format: CustomReasoningFormat,
+): object {
+  const reasoning = params.reasoning;
+  if (!reasoning || reasoning.effort === "none") return {};
+  return match(format)
+    .with("none", () => ({}))
+    .with("reasoning_effort", () => ({
+      reasoning_effort: clampReasoningEffort(reasoning.effort),
+    }))
+    .with("openrouter", () => buildOpenRouterReasoningParam(params))
+    .exhaustive();
+}
+
+/**
+ * Sampling params for the `compatible` dialect. `max_tokens` is sent only when
+ * the user set a cap: the runner asks for more than many local models' context
+ * windows, and a server that checks the field against the window rejects the
+ * request outright.
+ */
+function buildCompatibleParams(
+  params: CompletionParams,
+  config: CompatibleConfig,
+): object {
+  return {
+    temperature: params.temperature,
+    ...(config.maxOutputTokens === null
+      ? {}
+      : { max_tokens: Math.min(params.maxTokens, config.maxOutputTokens) }),
+    ...buildCompatibleReasoningParam(params, config.reasoningFormat),
+  };
 }
 
 function toolCallsToOpenAI(
@@ -296,13 +357,15 @@ function convertMessages(
   return messages.map((msg) => toOpenAIMessage(msg, isAnthropic));
 }
 
-function buildToolsParam(params: CompletionParams): object {
+function buildToolsParam(
+  params: CompletionParams,
+  isAnthropic: boolean,
+): object {
   if (!params.tools?.length) return {};
   // For Anthropic via OpenRouter, attach cache_control to the LAST tool entry
   // so the entire tools section is cached as a single breakpoint. Tools are
   // stable across iterations — high-leverage cache target. Other providers
   // don't honor cache_control on tools, so leave them alone.
-  const isAnthropic = isAnthropicModel(params.model);
   const lastIdx = params.tools.length - 1;
   return {
     tools: params.tools.map((t, i) => ({
@@ -322,9 +385,15 @@ function buildToolsParam(params: CompletionParams): object {
 export function createOpenAiAdapter(
   config: OpenAiAdapterConfig,
 ): ProviderAdapter {
+  const isCompatible = config.dialect === "compatible";
+
+  // The SDK fills any option left undefined from OPENAI_* env vars. A custom
+  // endpoint is a user-chosen host, so it gets explicit values: the placeholder
+  // for a blank key, and no organization or project.
   const createClient = (apiKey: string) =>
     new OpenAI({
-      apiKey,
+      apiKey: isCompatible ? apiKey || KEYLESS_API_KEY : apiKey,
+      ...(isCompatible ? { organization: null, project: null } : {}),
       baseURL: config.baseURL,
       defaultHeaders: config.defaultHeaders,
     });
@@ -335,25 +404,31 @@ export function createOpenAiAdapter(
   ):
     | OpenAI.ChatCompletionCreateParamsNonStreaming
     | OpenAI.ChatCompletionCreateParamsStreaming {
-    const isAnthropic = isAnthropicModel(params.model);
+    // The `anthropic/` prefix is OpenRouter's naming. On a custom endpoint the
+    // array-form content and cache_control it triggers break generic servers.
+    const isAnthropic = !isCompatible && isAnthropicModel(params.model);
     return {
       model: params.model,
       messages: convertMessages(params.messages, isAnthropic),
-      ...(config.dialect === "openai"
-        ? {
-            max_completion_tokens: params.maxTokens,
-            ...buildOpenAiSamplingParams(params),
-          }
-        : {
-            temperature: params.temperature,
-            max_tokens: params.maxTokens,
-            ...buildOpenRouterReasoningParam(params),
-          }),
+      ...match(config)
+        .with({ dialect: "openai" }, () => ({
+          max_completion_tokens: params.maxTokens,
+          ...buildOpenAiSamplingParams(params),
+        }))
+        .with({ dialect: "openrouter" }, () => ({
+          temperature: params.temperature,
+          max_tokens: params.maxTokens,
+          ...buildOpenRouterReasoningParam(params),
+        }))
+        .with({ dialect: "compatible" }, (c) =>
+          buildCompatibleParams(params, c),
+        )
+        .exhaustive(),
       stream,
       // Ask for usage on streaming responses. Without this, OpenAI-compatible
       // APIs omit the usage object entirely from the stream.
       ...(stream ? { stream_options: { include_usage: true } } : {}),
-      ...buildToolsParam(params),
+      ...buildToolsParam(params, isAnthropic),
     };
   }
 
@@ -412,13 +487,12 @@ export function createOpenAiAdapter(
           false,
         ) as OpenAI.ChatCompletionCreateParamsNonStreaming,
         { signal },
-      )) as OpenAI.ChatCompletion & {
-        choices: { message: { reasoning?: string } }[];
-      };
+      )) as OpenAI.ChatCompletion;
 
       const choice = response.choices[0];
       const message = choice?.message as OpenAI.ChatCompletionMessage & {
         reasoning?: string;
+        reasoning_content?: string;
       };
 
       const upstreamReason = normalizeFinishReason(choice?.finish_reason);
@@ -443,7 +517,9 @@ export function createOpenAiAdapter(
 
       return {
         content: message?.content ?? "",
-        reasoning: message?.reasoning,
+        reasoning:
+          message?.reasoning ??
+          (isCompatible ? message?.reasoning_content : undefined),
         model: response.model,
         usage: response.usage
           ? toAiUsage({
@@ -496,6 +572,7 @@ export function createOpenAiAdapter(
           | (OpenAI.ChatCompletionChunk.Choice.Delta & {
               reasoning?: string;
               reasoning_details?: { text?: string }[];
+              reasoning_content?: string;
             })
           | undefined;
 
@@ -509,6 +586,9 @@ export function createOpenAiAdapter(
             }
           } else if (delta.reasoning) {
             yield { type: "reasoning" as const, text: delta.reasoning };
+          } else if (isCompatible && delta.reasoning_content) {
+            // DeepSeek-style servers stream reasoning here.
+            yield { type: "reasoning" as const, text: delta.reasoning_content };
           }
 
           if (delta.content) {
