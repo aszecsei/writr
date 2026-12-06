@@ -4,10 +4,16 @@ import { makeChapter } from "@/test/helpers";
 import {
   backfillBinderFieldsV37,
   backfillCoreScenesV44,
+  backfillCustomProviderV47,
   backfillProjectCoverV46,
 } from "./database";
 import type { ChapterId, ProjectId } from "./schemas";
-import { ChapterSchema, ProjectSchema, SceneSchema } from "./schemas";
+import {
+  AppSettingsSchema,
+  ChapterSchema,
+  ProjectSchema,
+  SceneSchema,
+} from "./schemas";
 
 // The chapters store string as it existed at v36 (before the binder feature).
 // v37 changes no indexes, so this is also the v37 store string.
@@ -186,5 +192,63 @@ describe("v46 project cover backfill migration", () => {
       mode: "prose",
     });
     expect(() => ProjectSchema.parse(migrated)).not.toThrow();
+  });
+});
+
+describe("v47 custom-provider migration", () => {
+  const dbName = "writr-migration-v47-test";
+  const SEVEN_PROVIDERS = {
+    openrouter: "",
+    anthropic: "",
+    openai: "",
+    grok: "",
+    zai: "",
+    google: "",
+    vertex: "",
+  };
+
+  afterEach(async () => {
+    await Dexie.delete(dbName);
+  });
+
+  it("adds the custom key to every provider record and keeps existing values", async () => {
+    const oldDb = new Dexie(dbName);
+    oldDb.version(46).stores({ appSettings: "id" });
+    await oldDb.open();
+    await oldDb.table("appSettings").add({
+      id: "app-settings",
+      aiProvider: "openai",
+      providerApiKeys: { ...SEVEN_PROVIDERS, openai: "sk-live" },
+      providerModels: { ...SEVEN_PROVIDERS, openai: "gpt-4o" },
+      providerTtsModels: { ...SEVEN_PROVIDERS, openrouter: "tts-model" },
+      providerTtsVoices: { ...SEVEN_PROVIDERS, openrouter: "alloy" },
+      updatedAt: TS,
+    });
+    oldDb.close();
+
+    const upgraded = new Dexie(dbName);
+    upgraded.version(46).stores({ appSettings: "id" });
+    upgraded.version(47).upgrade(backfillCustomProviderV47);
+    await upgraded.open();
+    const migrated = await upgraded.table("appSettings").get("app-settings");
+    upgraded.close();
+
+    expect(migrated.providerApiKeys).toMatchObject({
+      openai: "sk-live",
+      custom: "",
+    });
+    expect(migrated.providerModels).toMatchObject({
+      openai: "gpt-4o",
+      custom: "",
+    });
+    expect(migrated.providerTtsModels).toMatchObject({
+      openrouter: "tts-model",
+      custom: "",
+    });
+    expect(migrated.providerTtsVoices).toMatchObject({
+      openrouter: "alloy",
+      custom: "",
+    });
+    expect(() => AppSettingsSchema.parse(migrated)).not.toThrow();
   });
 });

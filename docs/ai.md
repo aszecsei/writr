@@ -11,7 +11,7 @@
 - `google-adapter.ts` — Google Gemini.
 - `helpers.ts` — shared adapter utilities: `extractTextContent`, `parseBase64ImageDataUrl`, `generateToolUseId` (every adapter mints its own tool-call ids through this, including Google), `REASONING_EFFORT_SCALE` (the reasoning-effort-to-coarser-scale map Anthropic's `output_config.effort` and OpenRouter's Claude-4.6 `verbosity` workaround both use), and `toAiUsage()` (builds the `AiUsage` object each adapter would otherwise assemble by hand in both `complete()` and `stream()`).
 - `types.ts` — `CompletionParams` / `ProviderAdapter` shared types.
-- `index.ts` — exports the three adapter factories plus `PROVIDER_ADAPTERS`, the live `Record<AiProvider, ProviderAdapter>` the route dispatches on. Pulls in the provider SDKs (Node-only) — never import it from `"use client"` code; only `/api/ai/route.ts` should.
+- `index.ts` — exports the three adapter factories, `PROVIDER_ADAPTERS` (the live adapter for each fixed-endpoint provider), and `resolveChatAdapter(provider, customProvider)`, which the route dispatches chat requests through. Pulls in the provider SDKs (Node-only) — never import it from `"use client"` code; only `/api/ai/route.ts` should.
 
 Each adapter normalizes streaming into a single internal event format so the rest of the codebase doesn't branch on provider.
 
@@ -25,6 +25,21 @@ Protocol rules every adapter follows:
 - **OpenAI dialects.** `createOpenAiAdapter({ dialect })`:
   - `"openrouter"` (OpenRouter, Grok, z.ai) sends `max_tokens` and OpenRouter's `reasoning` object.
   - `"openai"` (direct OpenAI) sends `max_completion_tokens`. For reasoning models (`o*`, `gpt-5*`) it also sends `reasoning_effort` and no `temperature`. On `o*` models, `minimal` is clamped to `low` and `xhigh` to `high`; for other models it sends `temperature` and no reasoning params.
+  - `"compatible"` (the Custom provider) is described below.
+
+## Custom provider
+
+The `custom` provider talks to any OpenAI-compatible endpoint the user configures, such as a local model server, a proxy, or a hosted service. There is one Custom endpoint. Its API key and model live in `providerApiKeys.custom` / `providerModels.custom` like every other provider. Its base URL, reasoning format and output cap live in `AppSettings.customProvider` (`CustomProviderSettingsSchema`).
+
+- **Wire.** `resolveConnection()` (`providers.ts`) attaches `customProvider` to the connection only for `custom`, and the runner and one-shot helpers send it in the request body. The route checks the base URL against `CustomBaseUrlSchema` (`http(s)` only, `localhost` and IPs allowed) and builds a `"compatible"` adapter for that one request.
+- **Readiness.** `getConnectionError()` is the single "can this be sent?" check every caller uses. Custom needs a valid base URL and a model, but no key; every other provider needs a key.
+- **What the `compatible` dialect sends.** `model`, `messages`, `temperature`, `tools`, `stream_options.include_usage` when streaming, and:
+  - `max_tokens` only when `maxOutputTokens` is set, as the smaller of it and the request's own cap. The runner asks for 24k tokens, and a server that checks `max_tokens` against a smaller context window rejects the request.
+  - The reasoning parameter in the user's `reasoningFormat`: nothing (`none`), `reasoning_effort` clamped to `low`/`medium`/`high`, or OpenRouter's `reasoning` object. Effort `none` never sends one.
+- **No `anthropic/` sniffing.** Message content stays in plain string form and tools carry no `cache_control`, whatever the model is named.
+- **Reasoning text.** Reasoning is also read from `reasoning_content`, the field DeepSeek-style servers use. Only the `compatible` dialect does this.
+- **Credentials.** A blank key is sent as the placeholder bearer `not-needed`, because the SDK throws on a blank key. `organization` and `project` are set to `null`, so the SDK's `OPENAI_*` env fallbacks never reach the user-chosen host.
+- **No TTS.** The route answers a Custom TTS request with "TTS not supported".
 
 ## Client (`client.ts`)
 

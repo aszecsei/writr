@@ -8,6 +8,7 @@ import type { PendingGate } from "@/components/ai/PendingGatesBar";
 import { listAgents } from "@/db/operations/agents";
 import type { AgentDefinition, AppSettings, ProjectId } from "@/db/schemas";
 import { makeChatAgent, resolveAgentModel, runAgent } from "@/lib/ai/agents";
+import { getConnectionError } from "@/lib/ai/providers";
 import type {
   ChoiceRequest,
   DelegateRequest,
@@ -104,11 +105,9 @@ export function useDelegationHost({
             signal,
           });
           const subModel = resolveAgentModel(subAgent, settings);
-          if (!subModel.apiKey) {
-            return {
-              answer: `No API key configured for provider '${subModel.provider}'.`,
-              aborted: false,
-            };
+          const connectionError = getConnectionError(subModel);
+          if (connectionError) {
+            return { answer: connectionError, aborted: false };
           }
           if (parentToolMessageId) {
             const parentId = parentToolMessageId as ChatMessageId;

@@ -17,6 +17,7 @@ import { useAppSettings } from "@/hooks/data/useAppSettings";
 import { useChapter } from "@/hooks/data/useChapter";
 import { useActiveProject } from "@/hooks/data/useProject";
 import { summarizeChapter } from "@/lib/ai/client";
+import { getConnectionError, resolveConnection } from "@/lib/ai/providers";
 import { getTerm } from "@/lib/terminology";
 import { isChapterPropertiesModal, useUiStore } from "@/store/uiStore";
 
@@ -52,13 +53,14 @@ function ChapterPropertiesDialogInner({ chapterId }: { chapterId: ChapterId }) {
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const term = getTerm(activeProjectMode, "chapter");
-  const apiKey = settings ? settings.providerApiKeys[settings.aiProvider] : "";
+  const connection = settings ? resolveConnection(settings) : null;
+  const connectionError = connection ? getConnectionError(connection) : null;
   const showAi = !!settings?.enableAiFeatures;
   const canGenerate =
-    !loading && !!apiKey && !!chapter?.content.trim() && !!settings;
+    !loading && !!connection && !connectionError && !!chapter?.content.trim();
 
   async function handleGenerate() {
-    if (!chapter || !settings || !apiKey) return;
+    if (!chapter || !connection || connectionError) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -68,11 +70,7 @@ function ChapterPropertiesDialogInner({ chapterId }: { chapterId: ChapterId }) {
       const result = await summarizeChapter(
         chapter.title,
         chapter.content,
-        {
-          apiKey,
-          model: settings.providerModels[settings.aiProvider],
-          provider: settings.aiProvider,
-        },
+        connection,
         controller.signal,
       );
       setStaged(result.trim());
@@ -131,10 +129,9 @@ function ChapterPropertiesDialogInner({ chapterId }: { chapterId: ChapterId }) {
             )}
             Generate with AI
           </button>
-          {!apiKey && (
+          {connectionError && (
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Add an API key for the active provider in settings to enable
-              generation.
+              {connectionError}
             </p>
           )}
           {error && <p className="text-xs text-red-500">{error}</p>}

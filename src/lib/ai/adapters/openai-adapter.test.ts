@@ -1,14 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolDefinitionForModel } from "../tool-calling";
 import type { AiMessage } from "../types";
 import type { CompletionParams } from "./types";
 
 // Mock the openai module
 const mockCreate = vi.fn();
+const mockConstructor = vi.fn();
 
 vi.mock("openai", () => {
   class MockOpenAI {
     chat = { completions: { create: mockCreate } };
+    constructor(options: unknown) {
+      mockConstructor(options);
+    }
   }
   return { default: MockOpenAI };
 });
@@ -465,6 +469,241 @@ describe("createOpenAiAdapter", () => {
       expect(createCall).not.toHaveProperty("reasoning_effort");
       expect(createCall).not.toHaveProperty("reasoning");
       expect(createCall).not.toHaveProperty("max_tokens");
+    });
+  });
+
+  describe("compatible dialect", () => {
+    function compatible(
+      overrides: {
+        reasoningFormat?: "none" | "reasoning_effort" | "openrouter";
+        maxOutputTokens?: number | null;
+      } = {},
+    ) {
+      return createOpenAiAdapter({
+        baseURL: "http://localhost:11434/v1",
+        dialect: "compatible",
+        reasoningFormat: overrides.reasoningFormat ?? "none",
+        maxOutputTokens: overrides.maxOutputTokens ?? null,
+      });
+    }
+
+    function streamOf(chunks: unknown[]) {
+      return {
+        [Symbol.asyncIterator]: async function* () {
+          for (const chunk of chunks) yield chunk;
+        },
+      };
+    }
+
+    beforeEach(() => {
+      mockConstructor.mockReset();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("sends temperature and no reasoning params when the format is none", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible().complete("", {
+        ...baseParams,
+        reasoning: { effort: "high" },
+      });
+
+      const createCall = mockCreate.mock.calls[0][0];
+      expect(createCall.temperature).toBe(0.7);
+      expect(createCall).not.toHaveProperty("reasoning_effort");
+      expect(createCall).not.toHaveProperty("reasoning");
+      expect(createCall).not.toHaveProperty("max_completion_tokens");
+    });
+
+    it.each([
+      ["xhigh", "high"],
+      ["high", "high"],
+      ["medium", "medium"],
+      ["minimal", "low"],
+    ] as const)(
+      "sends reasoning effort %s as reasoning_effort %s",
+      async (effort, expected) => {
+        mockCreate.mockResolvedValueOnce(okResponse());
+
+        await compatible({ reasoningFormat: "reasoning_effort" }).complete("", {
+          ...baseParams,
+          reasoning: { effort },
+        });
+
+        const createCall = mockCreate.mock.calls[0][0];
+        expect(createCall.reasoning_effort).toBe(expected);
+        expect(createCall).not.toHaveProperty("reasoning");
+      },
+    );
+
+    it("sends the OpenRouter reasoning object when that format is chosen", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible({ reasoningFormat: "openrouter" }).complete("", {
+        ...baseParams,
+        reasoning: { effort: "low" },
+      });
+
+      const createCall = mockCreate.mock.calls[0][0];
+      expect(createCall.reasoning).toEqual({ effort: "low" });
+      expect(createCall).not.toHaveProperty("reasoning_effort");
+    });
+
+    it("sends no reasoning param for effort none in any format", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible({ reasoningFormat: "reasoning_effort" }).complete("", {
+        ...baseParams,
+        reasoning: { effort: "none" },
+      });
+
+      expect(mockCreate.mock.calls[0][0]).not.toHaveProperty(
+        "reasoning_effort",
+      );
+    });
+
+    it("omits max_tokens when no cap is set", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible().complete("", { ...baseParams, maxTokens: 24576 });
+
+      expect(mockCreate.mock.calls[0][0]).not.toHaveProperty("max_tokens");
+    });
+
+    it.each([
+      [24576, 4096],
+      [256, 256],
+    ])(
+      "sends max_tokens as the smaller of the request (%i) and the cap",
+      async (maxTokens, expected) => {
+        mockCreate.mockResolvedValueOnce(okResponse());
+
+        await compatible({ maxOutputTokens: 4096 }).complete("", {
+          ...baseParams,
+          maxTokens,
+        });
+
+        expect(mockCreate.mock.calls[0][0].max_tokens).toBe(expected);
+      },
+    );
+
+    it("keeps plain message shapes and no cache_control for an anthropic/ model name", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible().complete("", {
+        ...baseParams,
+        model: "anthropic/claude-sonnet-4.5",
+        messages: [
+          { role: "user", content: "Hello" },
+          {
+            role: "assistant",
+            content: "",
+            toolCalls: [{ id: "t1", name: "list", arguments: {} }],
+          },
+          { role: "tool", content: "result", toolCallId: "t1" },
+        ],
+        tools: [tool("list"), tool("get")],
+      });
+
+      const createCall = mockCreate.mock.calls[0][0];
+      expect(createCall.messages[0].content).toBe("Hello");
+      expect(createCall.messages[2].content).toBe("result");
+      expect(createCall.tools.some((t: object) => "cache_control" in t)).toBe(
+        false,
+      );
+    });
+
+    it("sends a placeholder key, never the server's env key, when the key is blank", async () => {
+      vi.stubEnv("OPENAI_API_KEY", "sk-server-secret");
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible().complete("", baseParams);
+
+      expect(mockConstructor).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiKey: "not-needed",
+          organization: null,
+          project: null,
+          baseURL: "http://localhost:11434/v1",
+        }),
+      );
+    });
+
+    it("passes a user-supplied key through", async () => {
+      mockCreate.mockResolvedValueOnce(okResponse());
+
+      await compatible().complete("gsk-user", baseParams);
+
+      expect(mockConstructor).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKey: "gsk-user" }),
+      );
+    });
+
+    it("reads reasoning_content from a complete response", async () => {
+      mockCreate.mockResolvedValueOnce(
+        okResponse({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: "Answer",
+                reasoning_content: "Thinking it over",
+              },
+              finish_reason: "stop",
+            },
+          ],
+        }),
+      );
+
+      const result = await compatible().complete("", baseParams);
+
+      expect(result.reasoning).toBe("Thinking it over");
+    });
+
+    it("streams reasoning_content as reasoning chunks", async () => {
+      mockCreate.mockResolvedValueOnce(
+        streamOf([
+          {
+            choices: [
+              { delta: { reasoning_content: "Hmm" }, finish_reason: null },
+            ],
+          },
+          { choices: [{ delta: { content: "Hi" }, finish_reason: "stop" }] },
+        ]),
+      );
+
+      const results: unknown[] = [];
+      for await (const chunk of compatible().stream("", baseParams)) {
+        results.push(chunk);
+      }
+
+      expect(results).toEqual([
+        { type: "reasoning", text: "Hmm" },
+        { type: "content", text: "Hi" },
+        { type: "stop", finishReason: "stop" },
+      ]);
+    });
+
+    it("ignores reasoning_content on the openrouter dialect", async () => {
+      mockCreate.mockResolvedValueOnce(
+        streamOf([
+          {
+            choices: [
+              { delta: { reasoning_content: "Hmm" }, finish_reason: "stop" },
+            ],
+          },
+        ]),
+      );
+
+      const results: unknown[] = [];
+      for await (const chunk of adapter.stream("sk-test", baseParams)) {
+        results.push(chunk);
+      }
+
+      expect(results).toEqual([{ type: "stop", finishReason: "stop" }]);
     });
   });
 

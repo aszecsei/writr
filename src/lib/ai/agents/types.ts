@@ -1,11 +1,10 @@
 import type {
   AgentKind,
   AgentModelOverride,
-  AiProvider,
   ReasoningEffort,
 } from "@/db/schemas";
 import type { ToolExecutionContext } from "../tool-calling";
-import type { AiMessage } from "../types";
+import type { AiMessage, AiSettings } from "../types";
 import type { ChatHistoryAccessor } from "./accessor";
 
 /** Custom user-defined agents use "custom"; built-in kinds use `AgentKind`. */
@@ -58,10 +57,7 @@ export interface Agent {
  * Concrete model resolution for one agent invocation. Produced by
  * `resolveAgentModel(agent, settings)`.
  */
-export interface ResolvedAgentModel {
-  apiKey: string;
-  provider: AiProvider;
-  model: string;
+export interface ResolvedAgentModel extends AiSettings {
   reasoningEffort?: ReasoningEffort;
 }
 

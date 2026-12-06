@@ -72,6 +72,45 @@ describe("validateBackup", () => {
     expect(parsed.data.scenes).toHaveLength(1);
     expect(parsed.data.scenes[0].title).toBe("Opening");
   });
+
+  it("accepts app settings written before the custom provider existed", () => {
+    const sevenProviders = {
+      openrouter: "",
+      anthropic: "",
+      openai: "",
+      grok: "",
+      zai: "",
+      google: "",
+      vertex: "",
+    };
+    const backup = {
+      metadata: {
+        version: BACKUP_VERSION,
+        type: "full",
+        exportedAt: "2024-01-01T00:00:00.000Z",
+        projectCount: 0,
+      },
+      appSettings: {
+        id: "app-settings",
+        providerApiKeys: { ...sevenProviders, openai: "sk-live" },
+        providerModels: { ...sevenProviders, openai: "gpt-4o" },
+        providerTtsModels: sevenProviders,
+        providerTtsVoices: sevenProviders,
+        updatedAt: "2024-01-01T00:00:00.000Z",
+      },
+      projects: [],
+    };
+
+    const result = validateBackup(backup);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const parsed = result.data as FullBackup;
+    expect(parsed.appSettings?.providerApiKeys).toMatchObject({
+      openai: "sk-live",
+      custom: "",
+    });
+  });
 });
 
 describe("isBackupVersionSupported", () => {

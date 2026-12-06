@@ -39,6 +39,7 @@ import { AppDictionarySchema, AppSettingsSchema } from "./schemas";
 export { backfillBinderFieldsV37 } from "./migrations/v21-v40";
 export {
   backfillCoreScenesV44,
+  backfillCustomProviderV47,
   backfillProjectCoverV46,
 } from "./migrations/v41-plus";
 

@@ -20,10 +20,12 @@ All entity data is stored in IndexedDB via Dexie (see `docs/database.md`). Impli
 
 ## AI route (`/api/ai`)
 
-- Request body is validated with Zod (`AiRequestSchema` in `src/app/api/ai/route.ts`); unknown providers are rejected at parse time via `AiProviderEnum`.
+- Request body is validated with Zod (`AiRequestSchema` in `src/app/api/ai/request-schema.ts`); unknown providers are rejected at parse time via `AiProviderEnum`.
 - The user's API key is sent in the request body and forwarded to the provider's SDK on the server. **The key is not stored, logged, or cached.** Logs only include status codes, error messages, and the upstream error body when present (`logUpstreamError`).
 - Responses can be streamed (SSE). The first iteration is driven before the SSE stream is opened, so upstream 4xx/5xx errors come back as JSON instead of half-streamed broken pipes.
 - The route does no rate-limiting or auth of its own; if you deploy this publicly behind your own infrastructure, put auth and rate-limiting in front of it.
+- **The Custom provider makes the route fetch a caller-chosen URL.** Any `http(s)` base URL is accepted, including `localhost` and private addresses, because local model servers are the main use case. On a publicly reachable deployment, an unauthenticated caller could therefore use the route to send requests from the server's network (SSRF) and read the replies through the error body. Do not expose `/api/ai` publicly without auth in front of it. `localhost` resolves on the machine running the Next server, not in the user's browser.
+- A Custom request forwards the user's key, if any, to the configured host. The server's own `OPENAI_*` env vars are never sent there: the adapter passes an explicit key (a `not-needed` placeholder when blank) and null `organization` / `project`, so the SDK's env fallbacks never fire.
 - API keys are persisted client-side in `AppSettings.providerApiKeys` (IndexedDB). They never leave the user's browser except as the `apiKey` field in calls to `/api/ai`.
 
 ## Collaboration

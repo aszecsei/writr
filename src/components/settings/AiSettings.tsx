@@ -3,8 +3,14 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/form-styles";
-import type { AiProvider, ReasoningEffort } from "@/db/schemas";
 import {
+  type AiProvider,
+  CustomBaseUrlSchema,
+  type CustomReasoningFormat,
+  type ReasoningEffort,
+} from "@/db/schemas";
+import {
+  CUSTOM_REASONING_FORMAT_OPTIONS,
   PROVIDER_OPTIONS,
   PROVIDERS,
   REASONING_EFFORT_OPTIONS,
@@ -57,6 +63,11 @@ function ApiKeyInput({
 export function AiSettings({ draft, setField }: AiSettingsProps) {
   const { aiProvider } = draft;
   const providerConfig = PROVIDERS[aiProvider];
+  const isCustom = aiProvider === "custom";
+  const customBaseUrl = draft.customBaseUrl.trim();
+  const customBaseUrlInvalid =
+    customBaseUrl !== "" &&
+    !CustomBaseUrlSchema.safeParse(customBaseUrl).success;
 
   return (
     <fieldset>
@@ -94,8 +105,33 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
                 ))}
               </select>
             </label>
+            {isCustom && (
+              <label className={LABEL_CLASS}>
+                Base URL
+                <input
+                  type="text"
+                  inputMode="url"
+                  value={draft.customBaseUrl}
+                  onChange={(e) => setField("customBaseUrl", e.target.value)}
+                  className={INPUT_CLASS}
+                  placeholder="http://localhost:11434/v1"
+                  aria-invalid={customBaseUrlInvalid}
+                />
+                {customBaseUrlInvalid ? (
+                  <span className="mt-1 block text-xs font-normal text-red-500">
+                    Enter a URL starting with http:// or https://.
+                  </span>
+                ) : (
+                  <span className="mt-1 block text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                    The OpenAI-compatible API root, usually ending in /v1.
+                    Requests are sent from the writr server, so localhost means
+                    the machine running writr.
+                  </span>
+                )}
+              </label>
+            )}
             <label htmlFor="ai-api-key" className={LABEL_CLASS}>
-              {providerConfig.label} API Key
+              {providerConfig.label} API Key{isCustom && " (optional)"}
               <ApiKeyInput
                 id="ai-api-key"
                 value={draft.providerApiKeys[aiProvider]}
@@ -120,9 +156,63 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
                   })
                 }
                 className={INPUT_CLASS}
-                placeholder={providerConfig.defaultModel}
+                placeholder={
+                  isCustom ? "e.g. llama3.1:8b" : providerConfig.defaultModel
+                }
               />
             </label>
+            {isCustom && (
+              <>
+                <label className={LABEL_CLASS}>
+                  Reasoning Parameter
+                  <select
+                    value={draft.customReasoningFormat}
+                    onChange={(e) =>
+                      setField(
+                        "customReasoningFormat",
+                        e.target.value as CustomReasoningFormat,
+                      )
+                    }
+                    className={INPUT_CLASS}
+                  >
+                    {CUSTOM_REASONING_FORMAT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                    How Reasoning Effort is sent. Some servers reject fields
+                    they don't recognize; choose Don't send if requests fail.
+                  </span>
+                </label>
+                <label className={LABEL_CLASS}>
+                  Max Output Tokens
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={draft.customMaxOutputTokens ?? ""}
+                    onChange={(e) => {
+                      if (e.target.value === "") {
+                        setField("customMaxOutputTokens", null);
+                        return;
+                      }
+                      const next = Number.parseInt(e.target.value, 10);
+                      if (Number.isFinite(next) && next > 0) {
+                        setField("customMaxOutputTokens", next);
+                      }
+                    }}
+                    className={INPUT_CLASS}
+                    placeholder="Server default"
+                  />
+                  <span className="mt-1 block text-xs font-normal text-neutral-500 dark:text-neutral-400">
+                    Optional. Leave blank to let the server decide; set it if
+                    replies are cut short or the server rejects long requests.
+                  </span>
+                </label>
+              </>
+            )}
             {aiProvider === "openrouter" && (
               <>
                 <label className={LABEL_CLASS}>
@@ -196,6 +286,7 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
               <span className="mt-1 block text-xs font-normal text-neutral-500 dark:text-neutral-400">
                 Controls how much the model reasons before responding. Requires
                 a reasoning-capable model.
+                {isCustom && " For Custom, see Reasoning Parameter above."}
               </span>
             </label>
             <label className="flex items-center gap-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">

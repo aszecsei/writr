@@ -35,6 +35,7 @@ export interface AiMessage {
 import type {
   AiProvider,
   Chapter,
+  CustomProviderSettings,
   GuardrailEntry,
   ProjectMode,
   ReasoningEffort,
@@ -104,12 +105,15 @@ export type AiStreamChunk =
   | { type: "stop"; finishReason: FinishReason; usage?: AiUsage };
 
 /**
- * Minimal settings shape consumed by `client.ts/describeImage` (the only
- * client-side call that doesn't go through the agent runner). All other
- * call paths use `ResolvedAgentModel` from `agents/types.ts`.
+ * Everything one request to `/api/ai` needs to reach a provider. Build it with
+ * `resolveConnection()` (`providers.ts`) and check it with
+ * `getConnectionError()` before sending. The one-shot helpers in `client.ts`
+ * take it directly; the agent runner extends it as `ResolvedAgentModel`.
  */
 export interface AiSettings {
   apiKey: string;
   model: string;
   provider: AiProvider;
+  /** Set only when `provider` is `"custom"`. */
+  customProvider?: CustomProviderSettings;
 }

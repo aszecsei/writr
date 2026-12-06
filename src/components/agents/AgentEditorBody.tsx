@@ -436,6 +436,8 @@ export function AgentEditorBody({
                     value={overrideModel}
                     onChange={(e) => setOverrideModel(e.target.value)}
                     placeholder={PROVIDERS[overrideProvider].defaultModel}
+                    // Custom has no default model to fall back on.
+                    required={overrideProvider === "custom"}
                     className={INPUT_CLASS}
                   />
                 </label>

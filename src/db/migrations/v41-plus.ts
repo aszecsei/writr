@@ -49,6 +49,33 @@ export async function backfillProjectCoverV46(tx: Transaction): Promise<void> {
     });
 }
 
+/**
+ * v47 migration: add the `custom` provider key to each per-provider record on
+ * the settings row. Zod 4 enum-keyed records are exhaustive, so a row without
+ * the key fails `AppSettingsSchema.parse`. Exported so the migration can be
+ * unit-tested directly against a v46→v47 upgrade.
+ */
+export async function backfillCustomProviderV47(
+  tx: Transaction,
+): Promise<void> {
+  await tx
+    .table("appSettings")
+    .toCollection()
+    .modify((s: Record<string, unknown>) => {
+      for (const field of [
+        "providerApiKeys",
+        "providerModels",
+        "providerTtsModels",
+        "providerTtsVoices",
+      ]) {
+        const record = s[field];
+        if (record && typeof record === "object" && !("custom" in record)) {
+          (record as Record<string, string>).custom = "";
+        }
+      }
+    });
+}
+
 /** Applies migration version 41 onward to the given database. */
 export function applyV41Plus(db: Dexie): void {
   // v41: style guide & guardrail entries gain global scope (projectId may be
@@ -133,4 +160,6 @@ export function applyV41Plus(db: Dexie): void {
   );
 
   db.version(46).upgrade(backfillProjectCoverV46);
+
+  db.version(47).upgrade(backfillCustomProviderV47);
 }

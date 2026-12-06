@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
 import type { CompletionParams } from "@/lib/ai/adapters";
-import { PROVIDER_ADAPTERS } from "@/lib/ai/adapters";
+import { PROVIDER_ADAPTERS, resolveChatAdapter } from "@/lib/ai/adapters";
 import { PROVIDERS } from "@/lib/ai/providers";
 import { AiRequestSchema } from "./request-schema";
 
@@ -71,8 +71,9 @@ export async function POST(request: NextRequest) {
 
   if (parsed.data.action === "tts") {
     const { apiKey, provider, model, voice, text, format } = parsed.data;
-    const adapter = PROVIDER_ADAPTERS[provider];
-    if (!adapter.tts) {
+    const adapter =
+      provider === "custom" ? undefined : PROVIDER_ADAPTERS[provider];
+    if (!adapter?.tts) {
       return NextResponse.json(
         {
           error: "TTS not supported",
@@ -109,9 +110,19 @@ export async function POST(request: NextRequest) {
     stream,
     reasoning,
     tools,
+    customProvider,
   } = parsed.data;
 
-  const adapter = PROVIDER_ADAPTERS[provider];
+  const adapter = resolveChatAdapter(provider, customProvider);
+  if (!adapter) {
+    return NextResponse.json(
+      {
+        error: "Invalid request",
+        details: `Provider "${provider}" needs endpoint settings.`,
+      },
+      { status: 400 },
+    );
+  }
 
   const params: CompletionParams = {
     model,

@@ -15,8 +15,8 @@ Domain modules:
 - **`bible.ts`** — `Character`, `CharacterRelationship`, `Location`, `TimelineEvent`, `StyleGuideEntry`, `GuardrailEntry`, `WorldbuildingDoc`, `EntityImage` (image attachments for bible entries).
 - **`outline.ts`** — `OutlineGridColumn`, `OutlineGridRow`, `OutlineGridCell`, `OutlineCardColor`.
 - **`writing.ts`** — `WritingSprint`, `WritingSession`, `PlaylistTrack`, `TrackSource`.
-- **`ai.ts`** — `AgentDefinition`, `AgentModelOverride`, `AiProvider`, `ReasoningEffort` (see `docs/agents.md`), `SavedPrompt`, and `Comment` (chapter margin comments).
-- **`settings.ts`** — `AppSettings`, `AppDictionary`, `ProjectDictionary`, and `normalizeAppSettings` (converts legacy per-provider API key fields to the current record format).
+- **`ai.ts`** — `AgentDefinition`, `AgentModelOverride`, `AiProvider`, `ReasoningEffort` (see `docs/agents.md`), `CustomProviderSettings` and `CustomBaseUrlSchema` (the Custom provider, see `docs/ai.md`), `SavedPrompt`, and `Comment` (chapter margin comments).
+- **`settings.ts`** — `AppSettings`, `AppDictionary`, `ProjectDictionary`, and `normalizeAppSettings`. That function converts legacy per-provider API key fields to the record format, then fills each provider record with the keys of providers added since it was written. Zod 4 enum-keyed records are exhaustive, so a backup without the fill fails to parse.
 - **`brainstorm.ts`** — `BrainstormSetup`, `BrainstormColumn`, `BrainstormIdea`.
 - **`search.ts`** — `IndexedChunk` (semantic retrieval).
 
@@ -24,13 +24,13 @@ Domain modules:
 
 ## Database (`src/db/database.ts`)
 
-Dexie subclass with table definitions, compound indexes, and a singleton `db` export. The constructor applies **46 migration versions** by calling three functions from `src/db/migrations/`, each covering a version range and grouped by era:
+Dexie subclass with table definitions, compound indexes, and a singleton `db` export. The constructor applies **47 migration versions** by calling three functions from `src/db/migrations/`, each covering a version range and grouped by era:
 
 - **`v01-v20.ts`** — the initial schema and its early additions (character/location detail fields, outline columns, sprints/sessions, playlist, comments, dictionaries, tool-calling settings).
 - **`v21-v40.ts`** — settings/provider growth, the (now-removed) agent pipeline tables (v26–v29), the agents-table unification (v32–v33), threaded comments (v35), saved prompts (v36), the binder hierarchy (v37), brainstorm (v38), indexed chunks (v39), guardrails (v40).
-- **`v41-plus.ts`** — global style guide/guardrail scope (v41), pipeline removal (v42), saved-prompt backfill (v43), scenes (v44), character summary (v45), project cover (v46).
+- **`v41-plus.ts`** — global style guide/guardrail scope (v41), pipeline removal (v42), saved-prompt backfill (v43), scenes (v44), character summary (v45), project cover (v46), the `custom` provider key in every provider record (v47).
 
-Each file exports an `applyVxxToVyy(db: Dexie): void` function; `database.ts` calls all three in order before registering the `on("ready")` seed hook. Backfill functions that are unit-tested directly (`backfillBinderFieldsV37`, `backfillCoreScenesV44`, `backfillProjectCoverV46`) live in their era file and are re-exported from `database.ts` so `import { ... } from "./database"` keeps working.
+Each file exports an `applyVxxToVyy(db: Dexie): void` function; `database.ts` calls all three in order before registering the `on("ready")` seed hook. Backfill functions that are unit-tested directly (`backfillBinderFieldsV37`, `backfillCoreScenesV44`, `backfillProjectCoverV46`, `backfillCustomProviderV47`) live in their era file and are re-exported from `database.ts` so `import { ... } from "./database"` keeps working.
 
 v36 adds the `savedPrompts` table for the reusable prompt library. v37 adds binder fields to `chapters` (`parentChapterId`, `section`, `kind`, `includeInCompile`, `pageBreakBefore`) for the Scrivener-style nested binder — no index change, nesting is queried by JS-side filter like `worldbuildingDocs`; `backfillBinderFieldsV37` keeps legacy chapters as top-level manuscript documents. v42 removes the agent "pipeline" feature (chat-mode sub-agent delegation replaces it), dropping `agentRuns`, `readerBibleLog`, `readerBibleView`, `agentNotes`, `agentQuestions`, `workUnits`, `editPlans`, `proposedEdits`, `verifications`, and `snapshotManifests`. v44 adds the `scenes` table (see `docs/editor.md` for the scene model). When you add or change an entity:
 

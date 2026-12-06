@@ -1,4 +1,11 @@
-import type { AiProvider, ReasoningEffort } from "@/db/schemas";
+import {
+  type AiProvider,
+  type AppSettings,
+  CustomBaseUrlSchema,
+  type CustomReasoningFormat,
+  type ReasoningEffort,
+} from "@/db/schemas";
+import type { AiSettings } from "./types";
 
 export interface ProviderConfig {
   id: AiProvider;
@@ -50,6 +57,12 @@ export const PROVIDERS: Record<AiProvider, ProviderConfig> = {
     defaultModel: "gemini-2.5-flash",
     apiKeyPrefix: "project-id:location",
   },
+  custom: {
+    id: "custom",
+    label: "Custom (OpenAI-compatible)",
+    defaultModel: "",
+    apiKeyPrefix: "Optional",
+  },
 };
 
 /** Provider select-field options, derived from {@link PROVIDERS}. */
@@ -67,6 +80,58 @@ export const REASONING_EFFORT_OPTIONS: {
   { value: "minimal", label: "Minimal" },
   { value: "none", label: "None" },
 ];
+
+export const CUSTOM_REASONING_FORMAT_OPTIONS: {
+  value: CustomReasoningFormat;
+  label: string;
+}[] = [
+  { value: "none", label: "Don't send" },
+  { value: "reasoning_effort", label: "reasoning_effort (OpenAI-style)" },
+  { value: "openrouter", label: "reasoning object (OpenRouter-style)" },
+];
+
+/**
+ * The provider, key, model, and (for `custom`) endpoint settings a request to
+ * `provider` needs. Defaults to the active provider and its preferred model.
+ */
+export function resolveConnection(
+  settings: AppSettings,
+  provider: AiProvider = settings.aiProvider,
+  model: string = settings.providerModels[provider],
+): AiSettings {
+  return {
+    provider,
+    model,
+    apiKey: settings.providerApiKeys[provider],
+    ...(provider === "custom"
+      ? { customProvider: settings.customProvider }
+      : {}),
+  };
+}
+
+/**
+ * Why `conn` can't be sent yet, as a user-facing message, or null when it can.
+ * Custom endpoints need a valid http(s) base URL and a model but no key; every
+ * other provider needs a key.
+ */
+export function getConnectionError(conn: AiSettings): string | null {
+  if (conn.provider !== "custom") {
+    return conn.apiKey
+      ? null
+      : `No API key configured. Add your ${PROVIDERS[conn.provider].label} API key in App Settings.`;
+  }
+  const baseUrl = conn.customProvider?.baseUrl ?? "";
+  if (!baseUrl) {
+    return "No base URL configured. Add the Custom provider's base URL in App Settings.";
+  }
+  if (!CustomBaseUrlSchema.safeParse(baseUrl).success) {
+    return `The Custom provider's base URL "${baseUrl}" is not a valid http(s) URL.`;
+  }
+  if (!conn.model) {
+    return "No model configured. Add a model for the Custom provider in App Settings.";
+  }
+  return null;
+}
 
 export function getDefaultProviderModels(): Record<AiProvider, string> {
   return Object.fromEntries(
