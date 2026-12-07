@@ -6,10 +6,12 @@ import type { CompletionParams } from "./types";
 // Mock the openai module
 const mockCreate = vi.fn();
 const mockConstructor = vi.fn();
+const mockModelsList = vi.fn();
 
 vi.mock("openai", () => {
   class MockOpenAI {
     chat = { completions: { create: mockCreate } };
+    models = { list: mockModelsList };
     constructor(options: unknown) {
       mockConstructor(options);
     }
@@ -934,5 +936,50 @@ describe("createOpenAiAdapter", () => {
 
       expect(results).toEqual([{ type: "stop", finishReason: "length" }]);
     });
+  });
+});
+
+describe("listing models", () => {
+  const openrouter = createOpenAiAdapter({
+    baseURL: "https://openrouter.ai/api/v1",
+    dialect: "openrouter",
+  });
+
+  beforeEach(() => {
+    mockModelsList.mockReset();
+  });
+
+  it("keeps OpenRouter display names and skips rows without an id", async () => {
+    mockModelsList.mockReturnValue([
+      {
+        id: "anthropic/claude-sonnet-4.5",
+        name: "Anthropic: Claude Sonnet 4.5",
+      },
+      { id: "llama3.1:8b", object: "model", owned_by: "library" },
+      { id: "", name: "Blank" },
+      { name: "No id" },
+    ]);
+
+    const models = await openrouter.listModels?.("sk-or-test");
+
+    expect(models).toEqual([
+      {
+        id: "anthropic/claude-sonnet-4.5",
+        name: "Anthropic: Claude Sonnet 4.5",
+      },
+      { id: "llama3.1:8b" },
+    ]);
+  });
+
+  it("asks OpenRouter for speech models when listing text-to-speech models", async () => {
+    mockModelsList.mockReturnValue([
+      { id: "openai/gpt-4o-mini-tts", name: "OpenAI: GPT-4o mini TTS" },
+    ]);
+
+    await openrouter.listTtsModels?.("sk-or-test");
+
+    expect(mockModelsList).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { output_modalities: "speech" } }),
+    );
   });
 });

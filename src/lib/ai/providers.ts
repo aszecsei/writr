@@ -110,11 +110,13 @@ export function resolveConnection(
 }
 
 /**
- * Why `conn` can't be sent yet, as a user-facing message, or null when it can.
- * Custom endpoints need a valid http(s) base URL and a model but no key; every
- * other provider needs a key.
+ * Why `conn` can't reach its provider at all, as a user-facing message, or
+ * null when it can. Custom endpoints need a valid http(s) base URL but no key;
+ * every other provider needs a key. Listing models needs only this much.
  */
-export function getConnectionError(conn: AiSettings): string | null {
+export function getEndpointError(
+  conn: Omit<AiSettings, "model">,
+): string | null {
   if (conn.provider !== "custom") {
     return conn.apiKey
       ? null
@@ -127,7 +129,17 @@ export function getConnectionError(conn: AiSettings): string | null {
   if (!CustomBaseUrlSchema.safeParse(baseUrl).success) {
     return `The Custom provider's base URL "${baseUrl}" is not a valid http(s) URL.`;
   }
-  if (!conn.model) {
+  return null;
+}
+
+/**
+ * Why `conn` can't be sent yet, as a user-facing message, or null when it can:
+ * {@link getEndpointError}, plus a model for Custom, which has no default.
+ */
+export function getConnectionError(conn: AiSettings): string | null {
+  const endpointError = getEndpointError(conn);
+  if (endpointError) return endpointError;
+  if (conn.provider === "custom" && !conn.model) {
     return "No model configured. Add a model for the Custom provider in App Settings.";
   }
   return null;

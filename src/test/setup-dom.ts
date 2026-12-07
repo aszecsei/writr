@@ -29,3 +29,9 @@ if (typeof globalThis !== "undefined" && !("ResizeObserver" in globalThis)) {
     disconnect() {}
   };
 }
+
+// jsdom does no layout, so it has no scrollIntoView. Lists that keep their
+// highlighted row in view call it; a no-op is right where nothing scrolls.
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}

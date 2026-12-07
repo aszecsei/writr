@@ -5,6 +5,7 @@ import type { CompletionParams } from "./types";
 // Mock the @google/genai module
 const mockGenerateContent = vi.fn();
 const mockGenerateContentStream = vi.fn();
+const mockModelsList = vi.fn();
 const constructorCalls: Record<string, unknown>[] = [];
 
 vi.mock("@google/genai", () => {
@@ -12,6 +13,7 @@ vi.mock("@google/genai", () => {
     models = {
       generateContent: mockGenerateContent,
       generateContentStream: mockGenerateContentStream,
+      list: mockModelsList,
     };
     constructor(config: Record<string, unknown>) {
       constructorCalls.push(config);
@@ -590,5 +592,33 @@ describe("createGoogleAdapter", () => {
         location: "us-central1",
       });
     });
+  });
+});
+
+describe("listing models", () => {
+  it("sends bare model ids and keeps only models that can generate content", async () => {
+    mockModelsList.mockResolvedValue([
+      {
+        name: "models/gemini-2.5-flash",
+        displayName: "Gemini 2.5 Flash",
+        supportedActions: ["generateContent", "countTokens"],
+      },
+      {
+        name: "models/text-embedding-004",
+        displayName: "Text Embedding 004",
+        supportedActions: ["embedContent"],
+      },
+      // Vertex publisher models carry no supportedActions.
+      { name: "publishers/google/models/gemini-2.5-pro" },
+    ]);
+
+    const models = await createGoogleAdapter({ mode: "api-key" }).listModels?.(
+      "AIza-test",
+    );
+
+    expect(models).toEqual([
+      { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
+      { id: "gemini-2.5-pro", name: undefined },
+    ]);
   });
 });

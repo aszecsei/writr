@@ -57,7 +57,11 @@ export function Modal({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") handleClose();
+      // A control inside that used Escape itself, such as a Combobox closing
+      // its list, marks it handled. stopPropagation can't keep the key from
+      // this listener: the App Router mounts React's own listeners on
+      // `document` too.
+      if (e.key === "Escape" && !e.defaultPrevented) handleClose();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);

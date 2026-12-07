@@ -146,3 +146,10 @@ export function parseToolArguments(
   );
   return null;
 }
+
+/**
+ * Cap on one list-models call, which is made with SDK retries off. A Custom
+ * endpoint that never answers would otherwise hold the picker on "Loading"
+ * for the SDK's ten-minute default, times its retries. The picker has Retry.
+ */
+export const MODEL_LIST_TIMEOUT_MS = 15_000;

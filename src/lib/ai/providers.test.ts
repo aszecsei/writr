@@ -3,7 +3,11 @@ import type { ProjectId } from "@/db/schemas";
 import { makeAppSettings } from "@/test/helpers";
 import { resolveAgentModel } from "./agents";
 import type { Agent } from "./agents/types";
-import { getConnectionError, resolveConnection } from "./providers";
+import {
+  getConnectionError,
+  getEndpointError,
+  resolveConnection,
+} from "./providers";
 
 const LOCAL_ENDPOINT = {
   baseUrl: "http://localhost:11434/v1",
@@ -71,6 +75,14 @@ describe("getConnectionError", () => {
     expect(getConnectionError(conn)).toBe(
       "No API key configured. Add your OpenAI API key in App Settings.",
     );
+  });
+});
+
+describe("getEndpointError", () => {
+  it("accepts a custom endpoint before a model is chosen", () => {
+    const conn = resolveConnection(customSettings(LOCAL_ENDPOINT.baseUrl, ""));
+
+    expect(getEndpointError(conn)).toBeNull();
   });
 });
 

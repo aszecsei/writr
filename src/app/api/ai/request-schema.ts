@@ -1,9 +1,12 @@
 import { z } from "zod/v4";
 import {
+  type AiProvider,
   AiProviderEnum,
   CustomBaseUrlSchema,
+  type CustomProviderSettings,
   CustomProviderSettingsSchema,
 } from "@/db/schemas";
+import { ModelListKindSchema } from "@/lib/ai/model-list";
 import { ThinkingBlockSchema } from "@/lib/ai/thinking";
 import type {
   ToolDefinitionForModel,
@@ -61,6 +64,35 @@ const CustomProviderRequestSchema = CustomProviderSettingsSchema.extend({
   baseUrl: CustomBaseUrlSchema,
 });
 
+/**
+ * Custom needs endpoint settings but no key; every other provider needs a key.
+ * Shared by every action that reaches a provider's chat endpoint.
+ */
+function requireCredentials(
+  req: {
+    provider: AiProvider;
+    apiKey: string;
+    customProvider?: CustomProviderSettings;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (req.provider === "custom") {
+    if (!req.customProvider) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["customProvider"],
+        message: "The custom provider needs a base URL.",
+      });
+    }
+  } else if (!req.apiKey) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["apiKey"],
+      message: `An API key is required for provider "${req.provider}".`,
+    });
+  }
+}
+
 export const ChatRequestSchema = z
   .object({
     action: z.literal("chat"),
@@ -88,23 +120,7 @@ export const ChatRequestSchema = z
       .optional(),
     tools: z.array(ToolDefinitionSchema).optional(),
   })
-  .superRefine((req, ctx) => {
-    if (req.provider === "custom") {
-      if (!req.customProvider) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["customProvider"],
-          message: "The custom provider needs a base URL.",
-        });
-      }
-    } else if (!req.apiKey) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["apiKey"],
-        message: `An API key is required for provider "${req.provider}".`,
-      });
-    }
-  });
+  .superRefine(requireCredentials);
 
 export const TtsRequestSchema = z.object({
   action: z.literal("tts"),
@@ -118,9 +134,21 @@ export const TtsRequestSchema = z.object({
   format: z.enum(["mp3", "wav"]).optional(),
 });
 
+const ModelsRequestSchema = z
+  .object({
+    action: z.literal("models"),
+    // Required for every provider except `custom`; see the refinement below.
+    apiKey: z.string(),
+    provider: AiProviderEnum,
+    kind: ModelListKindSchema.default("chat"),
+    customProvider: CustomProviderRequestSchema.optional(),
+  })
+  .superRefine(requireCredentials);
+
 export const AiRequestSchema = z.discriminatedUnion("action", [
   ChatRequestSchema,
   TtsRequestSchema,
+  ModelsRequestSchema,
 ]);
 
 export {

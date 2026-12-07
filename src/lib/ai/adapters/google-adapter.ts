@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { match, P } from "ts-pattern";
+import type { ModelOption } from "../model-list";
 import type {
   AiMessage,
   AiToolCall,
@@ -9,6 +10,7 @@ import type {
 import {
   extractTextContent,
   generateToolUseId,
+  MODEL_LIST_TIMEOUT_MS,
   parseBase64ImageDataUrl,
   toAiUsage,
 } from "./helpers";
@@ -222,10 +224,48 @@ function createClient(
   return new GoogleGenAI({ apiKey });
 }
 
+/**
+ * Gemini names models `models/<id>` and Vertex `publishers/google/models/<id>`;
+ * chat requests send the bare `<id>`.
+ */
+function toModelId(resourceName: string): string {
+  const prefix = "models/";
+  const at = resourceName.lastIndexOf(prefix);
+  return at === -1 ? resourceName : resourceName.slice(at + prefix.length);
+}
+
 export function createGoogleAdapter(
   config: GoogleAdapterConfig,
 ): ProviderAdapter {
   return {
+    async listModels(apiKey, signal) {
+      const client = createClient(config, apiKey);
+      const pager = await client.models.list({
+        config: {
+          queryBase: true,
+          httpOptions: {
+            timeout: MODEL_LIST_TIMEOUT_MS,
+            retryOptions: { attempts: 1 },
+          },
+          ...(signal ? { abortSignal: signal } : {}),
+        },
+      });
+      const models: ModelOption[] = [];
+      for await (const model of pager) {
+        if (!model.name) continue;
+        // Embedding and image models list too; chat needs generateContent.
+        // Vertex rows carry no supportedActions, so those are kept.
+        if (
+          model.supportedActions &&
+          !model.supportedActions.includes("generateContent")
+        ) {
+          continue;
+        }
+        models.push({ id: toModelId(model.name), name: model.displayName });
+      }
+      return models;
+    },
+
     async complete(apiKey, params, signal) {
       const client = createClient(config, apiKey);
       const response = await client.models.generateContent(

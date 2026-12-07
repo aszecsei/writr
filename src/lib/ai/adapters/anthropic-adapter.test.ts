@@ -6,9 +6,11 @@ import type { CompletionParams } from "./types";
 // Mock the @anthropic-ai/sdk module
 const mockCreate = vi.fn();
 const mockStream = vi.fn();
+const mockModelsList = vi.fn();
 vi.mock("@anthropic-ai/sdk", () => {
   class MockAnthropic {
     messages = { create: mockCreate, stream: mockStream };
+    models = { list: mockModelsList };
   }
   return { default: MockAnthropic };
 });
@@ -658,5 +660,26 @@ describe("createAnthropicAdapter", () => {
         { type: "stop", finishReason: "tool_use" },
       ]);
     });
+  });
+});
+
+describe("listing models", () => {
+  it("names models by display name and leaves out retired ones", async () => {
+    mockModelsList.mockReturnValue([
+      {
+        id: "claude-sonnet-4-5",
+        display_name: "Claude Sonnet 4.5",
+        lifecycle: "active",
+      },
+      { id: "claude-2.1", display_name: "Claude 2.1", lifecycle: "retired" },
+      { id: "claude-haiku-4-5", display_name: "Claude Haiku 4.5" },
+    ]);
+
+    const models = await createAnthropicAdapter().listModels?.("sk-ant-test");
+
+    expect(models).toEqual([
+      { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" },
+      { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
+    ]);
   });
 });

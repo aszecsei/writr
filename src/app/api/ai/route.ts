@@ -100,6 +100,29 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  if (parsed.data.action === "models") {
+    const { apiKey, provider, kind, customProvider } = parsed.data;
+    const adapter = resolveChatAdapter(provider, customProvider);
+    const list = kind === "tts" ? adapter?.listTtsModels : adapter?.listModels;
+    if (!list) {
+      return NextResponse.json(
+        {
+          error: "Model listing not supported",
+          details: `Provider "${provider}" cannot list ${kind} models.`,
+        },
+        { status: 400 },
+      );
+    }
+    try {
+      const models = await list(apiKey, request.signal);
+      models.sort((a, b) => a.id.localeCompare(b.id));
+      return NextResponse.json({ models });
+    } catch (error) {
+      logUpstreamError(provider, error);
+      return errorResponse(provider, error);
+    }
+  }
+
   const {
     apiKey,
     model,

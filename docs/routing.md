@@ -38,6 +38,8 @@ POST /api/ai     Proxy to LLM providers (Anthropic, OpenAI, Google).
                  explicit override and streams the response back to the client.
 ```
 
+The body's `action` picks what the route does: `chat` (the default), `tts`, or `models`, which lists the provider's models for the model picker. See `docs/ai.md`.
+
 There are no other server routes — nothing else is allowed to need a server.
 
 ## Conventions

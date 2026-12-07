@@ -10,7 +10,7 @@
 - `openai-adapter.ts` — OpenAI Chat/Responses.
 - `google-adapter.ts` — Google Gemini.
 - `helpers.ts` — shared adapter utilities: `extractTextContent`, `parseBase64ImageDataUrl`, `generateToolUseId` (every adapter mints its own tool-call ids through this, including Google), `REASONING_EFFORT_SCALE` (the reasoning-effort-to-coarser-scale map Anthropic's `output_config.effort` and OpenRouter's Claude-4.6 `verbosity` workaround both use), and `toAiUsage()` (builds the `AiUsage` object each adapter would otherwise assemble by hand in both `complete()` and `stream()`).
-- `types.ts` — `CompletionParams` / `ProviderAdapter` shared types.
+- `types.ts` — `CompletionParams` / `ProviderAdapter` shared types. Besides `complete` / `stream`, an adapter may offer `tts`, `listModels` and `listTtsModels` (see Model lists below).
 - `index.ts` — exports the three adapter factories, `PROVIDER_ADAPTERS` (the live adapter for each fixed-endpoint provider), and `resolveChatAdapter(provider, customProvider)`, which the route dispatches chat requests through. Pulls in the provider SDKs (Node-only) — never import it from `"use client"` code; only `/api/ai/route.ts` should.
 
 Each adapter normalizes streaming into a single internal event format so the rest of the codebase doesn't branch on provider.
@@ -26,6 +26,19 @@ Protocol rules every adapter follows:
   - `"openrouter"` (OpenRouter, Grok, z.ai) sends `max_tokens` and OpenRouter's `reasoning` object.
   - `"openai"` (direct OpenAI) sends `max_completion_tokens`. For reasoning models (`o*`, `gpt-5*`) it also sends `reasoning_effort` and no `temperature`. On `o*` models, `minimal` is clamped to `low` and `xhigh` to `high`; for other models it sends `temperature` and no reasoning params.
   - `"compatible"` (the Custom provider) is described below.
+
+## Model lists
+
+The model ID fields (Settings → AI → Preferred Model and TTS Model, and the agent editor's Model Override) are `ModelPicker`s (`src/components/ai/ModelPicker.tsx`). They suggest the provider's models but accept any typed ID.
+
+- **Wire.** `fetchModelOptions()` (`client.ts`) posts `{ action: "models", kind, provider, apiKey, customProvider? }` to `/api/ai`. Shapes are in `model-list.ts`. The route calls the adapter's `listModels` (chat) or `listTtsModels` (`kind: "tts"`), and answers 400 when the adapter has neither. It returns `{ models: { id, name? }[] }` sorted by `id`.
+- **Readiness.** `getEndpointError()` (`providers.ts`) is `getConnectionError()` without the Custom model check, since the model is what is being picked.
+- **Fetching.** `useModelOptions()` (`src/hooks/ai/`) fetches only while a picker's list is open, so typing in the key field doesn't fetch. Each provider, kind, key and base URL is fetched once per page load. Failures aren't cached, so Retry and reopening ask again. The settings dialog lists with the unsaved draft key and URL; the agent editor uses the saved key of the override provider.
+- **Per provider.** Every call has a 15-second timeout (`MODEL_LIST_TIMEOUT_MS`) and no SDK retries; the picker's Retry button asks again.
+  - OpenAI-compatible (OpenRouter, OpenAI, Grok, z.ai, Custom): `GET /models` through the SDK client, so Custom keeps its keyless placeholder. Rows are read with Zod; OpenRouter's `name` becomes the label. OpenAI's list has no capability data and is shown unfiltered.
+  - OpenRouter TTS: `output_modalities=speech`. OpenRouter files `/audio/speech` models as `speech`; its `audio` models are chat models.
+  - Anthropic: all pages, minus `lifecycle: "retired"` models, read with Zod because the installed SDK predates the field.
+  - Google and Vertex: base models whose `supportedActions` include `generateContent`, or that report none (Vertex). The `models/` resource prefix is stripped to the ID chat sends.
 
 ## Custom provider
 
@@ -89,6 +102,7 @@ Serializes style guide entries, guardrail entries, and the outline grid to the X
 
 - `useDelegationHost` — builds the `DelegationHost` a chat agent's `agentContext.delegation` uses so its `delegate` and `present_choice` tool calls can run named sub-agents and bubble user prompts to the panel.
 - `usePendingGates` — the `PendingGatesBar` state: `pushGate` (used both by `useDelegationHost` and directly for the nested-accessor's tool approval) and `resolveGate`/`resetGates`.
+- `useModelOptions` — a `ModelPicker`'s model list: fetches while enabled, caches per provider/kind/key/base URL, and reports `unavailable` / `loading` / `ready` / `error` with a `retry` (see Model lists).
 - `useAgentRun` — one run's loading/error/elapsed-time state, the abort controller, and the per-tool approval gate (`awaitToolApproval`/`resolveToolApproval`) that drives the inline Approve/Deny buttons on a pending tool call in `MessageList`.
 
 ## Conventions
