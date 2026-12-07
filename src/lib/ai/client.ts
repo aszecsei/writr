@@ -1,9 +1,34 @@
+import type { AiProvider } from "@/db/schemas";
+import {
+  type ModelListKind,
+  ModelListResponseSchema,
+  type ModelOption,
+} from "./model-list";
 import type { AiMessage, AiResponse, AiSettings } from "./types";
 
 interface OneShotChatBody extends AiSettings {
   messages: AiMessage[];
   temperature: number;
   max_tokens: number;
+}
+
+/** The most specific message in a failed `/api/ai` response's JSON body. */
+async function readErrorMessage(response: Response): Promise<string> {
+  const error = await response.json().catch(() => ({}));
+  const upstreamMessage =
+    typeof error.upstream?.metadata === "object" && error.upstream.metadata
+      ? ((error.upstream.metadata as { raw?: string; reason?: string }).raw ??
+        (error.upstream.metadata as { reason?: string }).reason)
+      : undefined;
+  return (
+    upstreamMessage ??
+    error.upstream?.message ??
+    // Anthropic nests it: { type: "error", error: { type, message } }.
+    error.upstream?.error?.message ??
+    error.details ??
+    error.error ??
+    "AI request failed"
+  );
 }
 
 /**
@@ -24,23 +49,42 @@ async function postChat(
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    const upstreamMessage =
-      typeof error.upstream?.metadata === "object" && error.upstream.metadata
-        ? ((error.upstream.metadata as { raw?: string; reason?: string }).raw ??
-          (error.upstream.metadata as { reason?: string }).reason)
-        : undefined;
-    const message =
-      upstreamMessage ??
-      error.upstream?.message ??
-      error.details ??
-      error.error ??
-      "AI request failed";
-    throw new Error(message);
+    throw new Error(await readErrorMessage(response));
   }
 
   const data: AiResponse = await response.json();
   return data.content;
+}
+
+/**
+ * The models a provider offers, of `kind`, via the `/api/ai` proxy. Listing
+ * reads only the Custom endpoint's base URL; the route defaults the rest.
+ */
+export async function fetchModelOptions(
+  source: { provider: AiProvider; apiKey: string; baseUrl: string },
+  kind: ModelListKind,
+  signal?: AbortSignal,
+): Promise<ModelOption[]> {
+  const response = await fetch("/api/ai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "models",
+      kind,
+      provider: source.provider,
+      apiKey: source.apiKey,
+      ...(source.provider === "custom"
+        ? { customProvider: { baseUrl: source.baseUrl } }
+        : {}),
+    }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(await readErrorMessage(response));
+  }
+
+  return ModelListResponseSchema.parse(await response.json()).models;
 }
 
 /**

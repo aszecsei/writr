@@ -1,6 +1,8 @@
 import OpenAI from "openai";
 import { match, P } from "ts-pattern";
+import { z } from "zod/v4";
 import type { CustomReasoningFormat } from "@/db/schemas";
+import type { ModelOption } from "../model-list";
 import type {
   AiMessage,
   AiToolCall,
@@ -10,6 +12,7 @@ import type {
 import {
   extractTextContent,
   generateToolUseId,
+  MODEL_LIST_TIMEOUT_MS,
   parseToolArguments,
   REASONING_EFFORT_SCALE,
   toAiUsage,
@@ -51,6 +54,15 @@ type CompatibleConfig = Extract<OpenAiAdapterConfig, { dialect: "compatible" }>;
  * on a blank key, and local servers such as Ollama ignore the header.
  */
 const KEYLESS_API_KEY = "not-needed";
+
+/**
+ * A `/models` row. The SDK types only OpenAI's fields; OpenRouter adds a
+ * display `name`, and other compatible servers may send anything there.
+ */
+const UpstreamModelSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().nullish().catch(undefined),
+});
 
 function normalizeFinishReason(raw: string | null | undefined): FinishReason {
   return match(raw)
@@ -476,8 +488,39 @@ export function createOpenAiAdapter(
     return { audio: new Blob([bytes], { type: mime }) };
   }
 
+  async function listModelsMatching(
+    apiKey: string,
+    query: Record<string, string> | undefined,
+    signal?: AbortSignal,
+  ): Promise<ModelOption[]> {
+    const models: ModelOption[] = [];
+    const page = createClient(apiKey).models.list({
+      query,
+      signal,
+      timeout: MODEL_LIST_TIMEOUT_MS,
+      maxRetries: 0,
+    });
+    for await (const raw of page) {
+      const parsed = UpstreamModelSchema.safeParse(raw);
+      if (!parsed.success) continue;
+      const { id, name } = parsed.data;
+      models.push(name ? { id, name } : { id });
+    }
+    return models;
+  }
+
   return {
     tts,
+    listModels: (apiKey, signal) =>
+      listModelsMatching(apiKey, undefined, signal),
+    // OpenRouter files `/audio/speech` models under the `speech` modality;
+    // its `audio` models are chat models that emit audio.
+    ...(config.dialect === "openrouter"
+      ? {
+          listTtsModels: (apiKey: string, signal?: AbortSignal) =>
+            listModelsMatching(apiKey, { output_modalities: "speech" }, signal),
+        }
+      : {}),
     async complete(apiKey, params, signal) {
       const client = createClient(apiKey);
 

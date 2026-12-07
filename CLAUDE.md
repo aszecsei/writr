@@ -37,7 +37,7 @@ Read the docs that match the area you're touching:
 - **Schemas first.** Add or change a Zod schema in `src/db/schemas/` (domain modules re-exported from `@/db/schemas`) before touching tables, operations, or UI.
 - **Components don't import Dexie.** Go through `src/hooks/data/` or `src/db/operations/`.
 - **Use the hook factories.** `createEntityHook` / `createProjectListHook` in `src/hooks/factories.ts` — don't write bespoke `useLiveQuery` calls.
-- **Reuse UI primitives.** Check `src/components/ui/` (`Modal`, `ConfirmDialog`, `ContextMenu`, `DialogFooter`, `AutoResizeTextarea`, `TriStateCheckbox`, plus `button-styles.ts` / `form-styles.ts`) before building new components.
+- **Reuse UI primitives.** Check `src/components/ui/` (`Modal`, `ConfirmDialog`, `ContextMenu`, `Combobox`, `DialogFooter`, `AutoResizeTextarea`, `TriStateCheckbox`, plus `button-styles.ts` / `form-styles.ts`) before building new components.
 - **One modal at a time.** `uiStore.modal` is a discriminated union; extend it and use `openModal()` / `closeModal()`.
 - **Stores hold ephemeral UI state only.** If state survives a refresh, it belongs in Dexie.
 - **Use `terminology.ts`** for user-facing labels that change between prose and screenplay modes — don't hard-code "Chapter".

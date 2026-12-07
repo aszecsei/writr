@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { match, P } from "ts-pattern";
+import { z } from "zod/v4";
+import type { ModelOption } from "../model-list";
 import type {
   AiMessage,
   AiStreamChunk,
@@ -11,6 +13,7 @@ import type {
 import {
   extractTextContent,
   generateToolUseId,
+  MODEL_LIST_TIMEOUT_MS,
   parseBase64ImageDataUrl,
   parseToolArguments,
   REASONING_EFFORT_SCALE,
@@ -280,8 +283,33 @@ function buildRequestPayload(params: CompletionParams): {
   };
 }
 
+/**
+ * A `/v1/models` row. Read through Zod because the installed SDK predates the
+ * API's `lifecycle` field, and a `retired` model rejects every request.
+ */
+const AnthropicModelSchema = z.object({
+  id: z.string().min(1),
+  display_name: z.string().optional(),
+  lifecycle: z.string().optional(),
+});
+
 export function createAnthropicAdapter(): ProviderAdapter {
   return {
+    async listModels(apiKey, signal) {
+      const client = new Anthropic({ apiKey });
+      const models: ModelOption[] = [];
+      const page = client.models.list(
+        { limit: 1000 },
+        { signal, timeout: MODEL_LIST_TIMEOUT_MS, maxRetries: 0 },
+      );
+      for await (const info of page) {
+        const parsed = AnthropicModelSchema.safeParse(info);
+        if (!parsed.success || parsed.data.lifecycle === "retired") continue;
+        models.push({ id: parsed.data.id, name: parsed.data.display_name });
+      }
+      return models;
+    },
+
     async complete(apiKey, params, signal) {
       const client = new Anthropic({ apiKey });
 

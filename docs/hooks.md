@@ -78,7 +78,7 @@ of the project id.
 
 ### `ai/` — AI panel hooks
 
-`useDelegationHost` (builds the `DelegationHost` a chat agent's `agentContext.delegation` uses to run `delegate` sub-agents and `present_choice` prompts), `usePendingGates` (the `pendingGates` bar's state — `pushGate`/`resolveGate`/`resetGates` for gates bubbled up from sub-agent runs), `useAgentRun` (one run's loading/error/elapsed-time/abort lifecycle plus the per-tool approval gate).
+`useDelegationHost` (builds the `DelegationHost` a chat agent's `agentContext.delegation` uses to run `delegate` sub-agents and `present_choice` prompts), `usePendingGates` (the `pendingGates` bar's state — `pushGate`/`resolveGate`/`resetGates` for gates bubbled up from sub-agent runs), `useAgentRun` (one run's loading/error/elapsed-time/abort lifecycle plus the per-tool approval gate), `useModelOptions` (a `ModelPicker`'s model list from `/api/ai`: fetches only while enabled, cached per provider/kind/key/base URL for the page, failures not cached; not Dexie data, so no factory).
 
 ### `collab/` — Collab session integration
 

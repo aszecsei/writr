@@ -2,6 +2,7 @@
 
 import { ArrowLeft, RotateCcw, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { ModelPicker } from "@/components/ai/ModelPicker";
 import {
   ALL_READ_TOOL_IDS,
   MUTATIONS_GROUPS,
@@ -36,10 +37,12 @@ import type {
   ReasoningEffort,
 } from "@/db/schemas";
 import { useAgent } from "@/hooks/data/useAgents";
+import { useAppSettings } from "@/hooks/data/useAppSettings";
 import {
   PROVIDER_OPTIONS,
   PROVIDERS,
   REASONING_EFFORT_OPTIONS,
+  resolveConnection,
 } from "@/lib/ai/providers";
 
 interface AgentEditorBodyProps {
@@ -66,6 +69,7 @@ export function AgentEditorBody({
   onDeleted,
 }: AgentEditorBodyProps) {
   const existing = useAgent(agentId);
+  const settings = useAppSettings();
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -116,6 +120,10 @@ export function AgentEditorBody({
   }, [agentId, loadedUpdatedAt]);
 
   const isBuiltin = !!existing && existing.kind !== "user";
+  // Saved settings: the override provider's own key and Custom endpoint.
+  const overrideConnection = settings
+    ? resolveConnection(settings, overrideProvider)
+    : { provider: overrideProvider, apiKey: "" };
 
   function toggleRowIds(row: ToolPickerRow) {
     setAllowedToolIds((prev) => toggleRow(row, prev));
@@ -429,18 +437,20 @@ export function AgentEditorBody({
                     ))}
                   </select>
                 </label>
-                <label className={LABEL_CLASS}>
-                  Model
-                  <input
-                    type="text"
+                <div>
+                  <label htmlFor="agent-override-model" className={LABEL_CLASS}>
+                    Model
+                  </label>
+                  <ModelPicker
+                    id="agent-override-model"
+                    connection={overrideConnection}
                     value={overrideModel}
-                    onChange={(e) => setOverrideModel(e.target.value)}
+                    onChange={setOverrideModel}
                     placeholder={PROVIDERS[overrideProvider].defaultModel}
                     // Custom has no default model to fall back on.
                     required={overrideProvider === "custom"}
-                    className={INPUT_CLASS}
                   />
-                </label>
+                </div>
                 <label className={LABEL_CLASS}>
                   Reasoning
                   <select

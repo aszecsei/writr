@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
+import { ModelPicker } from "@/components/ai/ModelPicker";
 import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/form-styles";
 import {
   type AiProvider,
@@ -68,6 +69,16 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
   const customBaseUrlInvalid =
     customBaseUrl !== "" &&
     !CustomBaseUrlSchema.safeParse(customBaseUrl).success;
+  // The unsaved draft, so models list for a key or URL typed before Save.
+  const connection = {
+    provider: aiProvider,
+    apiKey: draft.providerApiKeys[aiProvider],
+    customProvider: {
+      baseUrl: customBaseUrl,
+      reasoningFormat: draft.customReasoningFormat,
+      maxOutputTokens: draft.customMaxOutputTokens,
+    },
+  };
 
   return (
     <fieldset>
@@ -144,23 +155,25 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
                 placeholder={providerConfig.apiKeyPrefix}
               />
             </label>
-            <label className={LABEL_CLASS}>
-              Preferred Model
-              <input
-                type="text"
+            <div>
+              <label htmlFor="ai-model" className={LABEL_CLASS}>
+                Preferred Model
+              </label>
+              <ModelPicker
+                id="ai-model"
+                connection={connection}
                 value={draft.providerModels[aiProvider]}
-                onChange={(e) =>
+                onChange={(model) =>
                   setField("providerModels", {
                     ...draft.providerModels,
-                    [aiProvider]: e.target.value,
+                    [aiProvider]: model,
                   })
                 }
-                className={INPUT_CLASS}
                 placeholder={
                   isCustom ? "e.g. llama3.1:8b" : providerConfig.defaultModel
                 }
               />
-            </label>
+            </div>
             {isCustom && (
               <>
                 <label className={LABEL_CLASS}>
@@ -215,25 +228,28 @@ export function AiSettings({ draft, setField }: AiSettingsProps) {
             )}
             {aiProvider === "openrouter" && (
               <>
-                <label className={LABEL_CLASS}>
-                  TTS Model
-                  <input
-                    type="text"
+                <div>
+                  <label htmlFor="ai-tts-model" className={LABEL_CLASS}>
+                    TTS Model
+                  </label>
+                  <ModelPicker
+                    id="ai-tts-model"
+                    connection={connection}
+                    kind="tts"
                     value={draft.providerTtsModels[aiProvider]}
-                    onChange={(e) =>
+                    onChange={(model) =>
                       setField("providerTtsModels", {
                         ...draft.providerTtsModels,
-                        [aiProvider]: e.target.value,
+                        [aiProvider]: model,
                       })
                     }
-                    className={INPUT_CLASS}
                     placeholder="e.g. openai/gpt-4o-mini-tts"
                   />
                   <span className="mt-1 block text-xs font-normal text-neutral-500 dark:text-neutral-400">
                     Optional. Leave blank to hide the Read Aloud button. Use a
                     TTS-capable model ID from OpenRouter.
                   </span>
-                </label>
+                </div>
                 <label className={LABEL_CLASS}>
                   TTS Voice
                   <input

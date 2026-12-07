@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProjectId } from "@/db/schemas";
+import { PROVIDER_ADAPTERS } from "@/lib/ai/adapters";
 import { getToolDefinitionsForAgent } from "@/lib/ai/agents/tool-filter";
 import type { Agent } from "@/lib/ai/agents/types";
 import { AI_TOOL_MAP } from "@/lib/ai/tool-calling";
@@ -126,6 +127,31 @@ describe("chat request provider credentials", () => {
   );
 });
 
+describe("models request", () => {
+  it("accepts a custom listing that sends only the base URL", () => {
+    const result = AiRequestSchema.safeParse({
+      action: "models",
+      provider: "custom",
+      apiKey: "",
+      customProvider: { baseUrl: "http://localhost:11434/v1" },
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ action: "models", kind: "chat" });
+  });
+
+  it("rejects a blank API key for a fixed provider", () => {
+    const result = AiRequestSchema.safeParse({
+      action: "models",
+      provider: "anthropic",
+      apiKey: "",
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].path).toEqual(["apiKey"]);
+  });
+});
+
 describe("POST /api/ai", () => {
   function post(body: unknown) {
     return POST(
@@ -159,5 +185,42 @@ describe("POST /api/ai", () => {
 
     expect(response.status).toBe(400);
     expect((await response.json()).error).toBe("TTS not supported");
+  });
+
+  describe("models", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("returns the adapter's models sorted by id", async () => {
+      vi.spyOn(PROVIDER_ADAPTERS.anthropic, "listModels").mockResolvedValue([
+        { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" },
+        { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
+      ]);
+
+      const response = await post({
+        action: "models",
+        provider: "anthropic",
+        apiKey: "sk-ant-test",
+      });
+
+      expect(response.status).toBe(200);
+      expect(
+        (await response.json()).models.map((m: { id: string }) => m.id),
+      ).toEqual(["claude-haiku-4-5", "claude-sonnet-4-5"]);
+    });
+
+    it("returns 400 for text-to-speech models on a provider without TTS listing", async () => {
+      const response = await post({
+        action: "models",
+        kind: "tts",
+        provider: "custom",
+        apiKey: "",
+        customProvider: { baseUrl: "http://localhost:11434/v1" },
+      });
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe("Model listing not supported");
+    });
   });
 });

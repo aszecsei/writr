@@ -1,3 +1,4 @@
+import type { ModelOption } from "../model-list";
 import type { ToolDefinitionForModel } from "../tool-calling";
 import type {
   AiMessage,
@@ -53,4 +54,13 @@ export interface ProviderAdapter {
     params: TtsParams,
     signal?: AbortSignal,
   ): Promise<TtsResult>;
+
+  /** The chat models the key can use. Must not depend on `this`. */
+  listModels?(apiKey: string, signal?: AbortSignal): Promise<ModelOption[]>;
+
+  /**
+   * The text-to-speech models `tts` accepts. Only OpenRouter can list them,
+   * so only its adapter defines this. Must not depend on `this`.
+   */
+  listTtsModels?(apiKey: string, signal?: AbortSignal): Promise<ModelOption[]>;
 }
