@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { DialogFooter } from "@/components/ui/DialogFooter";
 import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/form-styles";
 import { Modal } from "@/components/ui/Modal";
@@ -57,8 +57,12 @@ export function WorldbuildingDocDialog({
     return result;
   }, [allDocs, docId]);
 
+  // Changing the parent saves immediately, which re-emits `doc`. Seeding again
+  // then would discard whatever is typed but not yet saved.
+  const seededDocId = useRef<WorldbuildingDocId | null>(null);
   useEffect(() => {
-    if (doc) {
+    if (doc && seededDocId.current !== doc.id) {
+      seededDocId.current = doc.id;
       setTitle(doc.title);
       setContent(doc.content);
       setTagsInput(doc.tags.join(", "));
@@ -86,7 +90,13 @@ export function WorldbuildingDocDialog({
   async function handleParentChange(newValue: string) {
     const newParentDocId = (newValue || null) as WorldbuildingDocId | null;
     setParentDocId(newParentDocId);
-    await updateWorldbuildingDoc(docId, { parentDocId: newParentDocId });
+    const siblingOrders = allDocs
+      .filter((d) => d.parentDocId === newParentDocId && d.id !== docId)
+      .map((d) => d.order);
+    await updateWorldbuildingDoc(docId, {
+      parentDocId: newParentDocId,
+      order: Math.max(-1, ...siblingOrders) + 1,
+    });
   }
 
   return (

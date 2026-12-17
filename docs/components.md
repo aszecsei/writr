@@ -23,7 +23,7 @@ Components live under `src/components/` and are organized by feature area. Befor
 - **`sprint/`** — Writing-sprint UI: `SprintWidget`, `SprintConfigDialog`, `SprintHistoryDialog`.
 - **`stats/`** — Writing analytics: `WritingStatsDashboard`, `DailyWordChart`, `TimeOfDayChart`, `StatCard`, `StreakDisplay`.
 - **`ui/`** — Reusable primitives (see below).
-- **`worldbuilding/`** — Worldbuilding doc editor: `WorldbuildingTree` (the tree view — the `bible/worldbuilding` page is a thin wrapper around it), `WorldbuildingDocDialog`, `CompiledView`.
+- **`worldbuilding/`** — Worldbuilding doc editor: `WorldbuildingTree` (the tree view — the `bible/worldbuilding` page is a thin wrapper around it), `WorldbuildingTreeRow` (one document row: truncated title, capped tag line, move arrows, and a `ContextMenu` for the other actions), `WorldbuildingDocDialog`, `CompiledView`.
 
 ## Reusable primitives (`src/components/ui/`)
 
@@ -38,7 +38,7 @@ Always check here before building new UI. **Dialogs use `Modal`; menus use `Cont
 - **`ToolbarSeparator`** — Vertical divider between toolbar groups. No props.
 - **`TextPromptDialog`** — Single-field-or-more prompt dialog built on `Modal`. Props: `isOpen`, `title`, `description?`, `icon?`, `fields` (`{ id, label, type?, placeholder? }[]`), `initialValues`, `onClose`, `onApply(values)`, `onRemove?`, `canRemove?`, `removeIcon?`, `applyLabel?`, `removeLabel?`, `maxWidth?`. The first field is the one whose value gates the Apply button.
 - **`SideBySideDiff`** — Two texts in columns with a word-level diff (`diffWordsWithSpace`): removed words highlighted on the left, added on the right; stacks below the `@sm` container width. Props: `before`, `after`, `beforeLabel`, `afterLabel`.
-- **`Badge`** — Simple styled pill span (`rounded-full`). Props: `label`, `className?`.
+- **`Badge`** — Simple styled pill span (`rounded-full`). Props: `label`, `title?`, `className?`.
 - **`AutoResizeTextarea`** — Auto-growing textarea.
 - **`DialogFooter`** — Standard Cancel + Submit footer with optional left slot. Props include `cancelDisabled?` and `submitDisabled?`.
 - **`CloseFooter`** — Single right-aligned Close button, for dialogs with no save/cancel distinction. Props: `onClose`, `label?` (default `"Close"`).
