@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import {
   ChapterIdSchema,
   CharacterIdSchema,
+  CharacterQuestionIdSchema,
   CharacterRelationshipIdSchema,
   EntityImageIdSchema,
   GuardrailEntryIdSchema,
@@ -37,6 +38,16 @@ export const CharacterRoleEnum = z.enum([
 ]);
 export type CharacterRole = z.infer<typeof CharacterRoleEnum>;
 
+/** One in-character Q&A entry. The question text is stored on the entry, not
+ *  linked to the default list in `AppSettings.characterQuestions`, so editing
+ *  or deleting a default never orphans an answer. */
+const CharacterQuestionSchema = z.object({
+  id: CharacterQuestionIdSchema,
+  question: z.string(),
+  answer: z.string().default(""),
+});
+export type CharacterQuestion = z.infer<typeof CharacterQuestionSchema>;
+
 export const CharacterSchema = z.object({
   id: CharacterIdSchema,
   projectId: ProjectIdSchema,
@@ -53,6 +64,7 @@ export const CharacterSchema = z.object({
   weaknesses: z.string().default(""),
   characterArcs: z.string().default(""),
   dialogueStyle: z.string().default(""),
+  questions: z.array(CharacterQuestionSchema).default([]),
   backstory: z.string().default(""),
   notes: z.string().default(""),
   linkedCharacterIds: z.array(CharacterIdSchema).default([]),

@@ -76,6 +76,23 @@ export async function backfillCustomProviderV47(
     });
 }
 
+/**
+ * v48 migration: backfill the in-character Q&A `questions` list on legacy
+ * character rows. Character reads return raw Dexie rows (no Zod parse), so
+ * legacy rows would otherwise carry `undefined`. Exported so the migration can
+ * be unit-tested directly against a v47→v48 upgrade.
+ */
+export async function backfillCharacterQuestionsV48(
+  tx: Transaction,
+): Promise<void> {
+  await tx
+    .table("characters")
+    .toCollection()
+    .modify((c: Record<string, unknown>) => {
+      if (!Array.isArray(c.questions)) c.questions = [];
+    });
+}
+
 /** Applies migration version 41 onward to the given database. */
 export function applyV41Plus(db: Dexie): void {
   // v41: style guide & guardrail entries gain global scope (projectId may be
@@ -162,4 +179,6 @@ export function applyV41Plus(db: Dexie): void {
   db.version(46).upgrade(backfillProjectCoverV46);
 
   db.version(47).upgrade(backfillCustomProviderV47);
+
+  db.version(48).upgrade(backfillCharacterQuestionsV48);
 }

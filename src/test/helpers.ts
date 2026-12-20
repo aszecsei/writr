@@ -5,6 +5,8 @@ import type {
   ChapterId,
   Character,
   CharacterId,
+  CharacterQuestion,
+  CharacterQuestionId,
   CharacterRelationship,
   CharacterRelationshipId,
   Comment,
@@ -89,6 +91,7 @@ export function makeCharacter(
     weaknesses: "",
     characterArcs: "",
     dialogueStyle: "",
+    questions: [],
     backstory: "",
     notes: "",
     linkedCharacterIds: [],
@@ -96,6 +99,16 @@ export function makeCharacter(
     images: [],
     createdAt: ts,
     updatedAt: ts,
+    ...overrides,
+  };
+}
+
+export function makeCharacterQuestion(
+  overrides: Partial<CharacterQuestion> & { question: string },
+): CharacterQuestion {
+  return {
+    id: nextId<CharacterQuestionId>(),
+    answer: "",
     ...overrides,
   };
 }

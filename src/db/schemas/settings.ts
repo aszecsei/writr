@@ -84,6 +84,23 @@ export type RadioSettings = z.infer<typeof RadioSettingsSchema>;
  */
 export const DEFAULT_DISABLED_LINT_KINDS: string[] = ["Style"];
 
+/**
+ * Starter in-character interview questions, offered on every character's Q&A.
+ * Used both for the schema default and the manager's "Reset to defaults".
+ */
+export const DEFAULT_CHARACTER_QUESTIONS: readonly string[] = [
+  "What do you want more than anything?",
+  "What are you most afraid of?",
+  "What would you never do, no matter what?",
+  "What's the worst thing you've ever done?",
+  "Who do you trust most, and why?",
+  "What do you do when you're angry?",
+  "What's your earliest memory?",
+  "What do people get wrong about you?",
+  "What are you hiding?",
+  "What's in your pockets right now?",
+];
+
 const EMPTY_PROVIDER_RECORD: Record<AiProvider, string> = {
   openrouter: "",
   anthropic: "",
@@ -168,6 +185,10 @@ export const AppSettingsSchema = z.object({
    * Only explicit overrides are stored; absent keys use harper's default.
    */
   grammarRuleOverrides: z.record(z.string(), z.boolean()).default({}),
+  /** Default in-character Q&A questions, shared by every project. */
+  characterQuestions: z
+    .array(z.string())
+    .default(() => [...DEFAULT_CHARACTER_QUESTIONS]),
   /** Master switch for the built-in spellchecker in the editor. */
   spellcheckEnabled: z.boolean().default(true),
   debugMode: z.boolean().default(false),

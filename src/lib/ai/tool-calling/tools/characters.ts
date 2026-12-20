@@ -5,7 +5,13 @@ import {
   getCharacter,
   updateCharacter,
 } from "@/db/operations/characters";
-import { type CharacterId, CharacterRoleEnum } from "@/db/schemas";
+import {
+  type CharacterId,
+  type CharacterQuestion,
+  type CharacterQuestionId,
+  CharacterRoleEnum,
+} from "@/db/schemas";
+import { generateId } from "@/lib/id";
 import { defineTool } from "../types";
 import { fail, ok } from "./helpers";
 
@@ -72,16 +78,61 @@ export const updateCharacterTool = defineTool({
     strengths: z.string().describe("New strengths").optional(),
     weaknesses: z.string().describe("New weaknesses").optional(),
     dialogueStyle: z.string().describe("New dialogue style").optional(),
+    inCharacterQA: z
+      .array(
+        z.object({
+          question: z
+            .string()
+            .min(1)
+            .describe("A question put to the character"),
+          answer: z
+            .string()
+            .describe("The character's answer, in their own voice"),
+        }),
+      )
+      .describe(
+        "In-character Q&A answers to set. An entry whose question matches one " +
+          "the character already has replaces that answer; any other entry is " +
+          "added. Questions not listed are kept.",
+      )
+      .optional(),
   }),
   requiresApproval: true,
   async execute(params) {
-    const { id, ...fields } = params;
+    const { id, inCharacterQA, ...fields } = params;
     const existing = await getCharacter(id as CharacterId);
     if (!existing) return fail(`Character not found: ${id}`);
-    await updateCharacter(id as CharacterId, fields);
+    await updateCharacter(id as CharacterId, {
+      ...fields,
+      questions: inCharacterQA
+        ? mergeAnswers(existing.questions ?? [], inCharacterQA)
+        : undefined,
+    });
     return ok(`Updated character "${existing.name}"`);
   },
 });
+
+/** Upserts answers by question text, keeping every question not mentioned. */
+function mergeAnswers(
+  current: CharacterQuestion[],
+  updates: { question: string; answer: string }[],
+): CharacterQuestion[] {
+  const merged = [...current];
+  for (const { question, answer } of updates) {
+    const text = question.trim();
+    const index = merged.findIndex((q) => q.question.trim() === text);
+    if (index >= 0) {
+      merged[index] = { ...merged[index], answer };
+    } else {
+      merged.push({
+        id: generateId() as CharacterQuestionId,
+        question: text,
+        answer,
+      });
+    }
+  }
+  return merged;
+}
 
 export const deleteCharacterTool = defineTool({
   id: "delete_character",

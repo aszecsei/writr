@@ -38,6 +38,7 @@ type ModalState =
   | { id: "ruby-editor"; currentAnnotation?: string }
   | { id: "dictionary-manager" }
   | { id: "grammar-rules" }
+  | { id: "character-questions" }
   | { id: "version-history"; chapterId: ChapterId; projectId: ProjectId }
   | { id: "chapter-properties"; chapterId: ChapterId }
   | { id: "separator-settings"; chapterId: ChapterId }

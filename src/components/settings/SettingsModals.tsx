@@ -1,4 +1,5 @@
 import { AppSettingsDialog } from "@/components/settings/AppSettingsDialog";
+import { CharacterQuestionsDialog } from "@/components/settings/CharacterQuestionsDialog";
 import { DictionaryManagerDialog } from "@/components/settings/DictionaryManagerDialog";
 import { GrammarRulesDialog } from "@/components/settings/GrammarRulesDialog";
 import { ImportBackupDialog } from "@/components/settings/ImportBackupDialog";
@@ -12,6 +13,7 @@ export function SettingsModals() {
   return (
     <>
       <AppSettingsDialog />
+      <CharacterQuestionsDialog />
       <DictionaryManagerDialog />
       <GrammarRulesDialog />
       <ImportBackupDialog />

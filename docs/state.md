@@ -31,7 +31,7 @@ collab-approve-join      collab-manage-participants
 spellcheck-scanner       grammar-scanner
 sprint-config            sprint-history            outline-template
 add-relationship         add-image                 image-lightbox
-import-backup
+import-backup            character-questions
 ```
 
 The `null` variant (`{ id: null }`) means "closed". When adding a modal, extend the union; the discriminated type forces every call site to pass the right payload.

@@ -15,6 +15,8 @@ interface MarkdownFieldProps {
   className?: string;
   /** Class for the field label. */
   labelClassName?: string;
+  /** Mount in edit mode with the textarea focused, e.g. for a just-added row. */
+  startEditing?: boolean;
 }
 
 /**
@@ -32,8 +34,9 @@ export function MarkdownField({
   minRows = 3,
   className,
   labelClassName,
+  startEditing = false,
 }: MarkdownFieldProps) {
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(startEditing);
   const hasValue = value.trim().length > 0;
 
   const labelNode = label ? (

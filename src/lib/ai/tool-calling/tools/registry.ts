@@ -155,6 +155,9 @@ const CATEGORY_ADAPTERS: Record<ReadCategory, CategoryAdapter> = {
           strengths: c.strengths,
           weaknesses: c.weaknesses,
           dialogueStyle: c.dialogueStyle,
+          inCharacterQA: (c.questions ?? [])
+            .filter((q) => q.answer.trim())
+            .map(({ question, answer }) => ({ question, answer })),
           aliases: c.aliases,
         },
       };

@@ -39,6 +39,7 @@ export async function createCharacter(
         | "weaknesses"
         | "characterArcs"
         | "dialogueStyle"
+        | "questions"
         | "backstory"
         | "notes"
         | "linkedCharacterIds"
@@ -63,6 +64,7 @@ export async function createCharacter(
     weaknesses: data.weaknesses ?? "",
     characterArcs: data.characterArcs ?? "",
     dialogueStyle: data.dialogueStyle ?? "",
+    questions: data.questions ?? [],
     backstory: data.backstory ?? "",
     notes: data.notes ?? "",
     linkedCharacterIds: data.linkedCharacterIds ?? [],

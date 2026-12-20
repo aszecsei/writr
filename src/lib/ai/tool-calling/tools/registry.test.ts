@@ -4,6 +4,7 @@ import type { ProjectId } from "@/db/schemas";
 import {
   makeChapter,
   makeCharacter,
+  makeCharacterQuestion,
   makeGuardrailEntry,
   makeLocation,
   makeOutlineGridCell,
@@ -179,6 +180,30 @@ describe("get tool", () => {
     });
     expect(results[0].data?.name).toBe("Bob");
     expect(results[0].data?.role).toBe("antagonist");
+  });
+
+  it("includes a character's answered in-character Q&A, skipping unanswered questions", async () => {
+    const c = makeCharacter({
+      projectId,
+      name: "Bob",
+      questions: [
+        makeCharacterQuestion({
+          question: "What are you hiding?",
+          answer: "Nothing you'd understand.",
+        }),
+        makeCharacterQuestion({ question: "What's your earliest memory?" }),
+      ],
+    });
+    await db.characters.add(c);
+    const r = await executeTool(
+      "get",
+      { requests: [{ category: "character", ids: [c.id] }] },
+      ctx,
+    );
+    const results = r.data?.results as GetResult[];
+    expect(results[0].data?.inCharacterQA).toEqual([
+      { question: "What are you hiding?", answer: "Nothing you'd understand." },
+    ]);
   });
 
   it("fetches a single guardrail with its flags and fixes", async () => {
