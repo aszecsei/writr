@@ -1,8 +1,9 @@
 import Dexie from "dexie";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeChapter } from "@/test/helpers";
+import { makeChapter, makeCharacter } from "@/test/helpers";
 import {
   backfillBinderFieldsV37,
+  backfillCharacterQuestionsV48,
   backfillCoreScenesV44,
   backfillCustomProviderV47,
   backfillProjectCoverV46,
@@ -11,6 +12,7 @@ import type { ChapterId, ProjectId } from "./schemas";
 import {
   AppSettingsSchema,
   ChapterSchema,
+  CharacterSchema,
   ProjectSchema,
   SceneSchema,
 } from "./schemas";
@@ -250,5 +252,54 @@ describe("v47 custom-provider migration", () => {
       custom: "",
     });
     expect(() => AppSettingsSchema.parse(migrated)).not.toThrow();
+  });
+});
+
+describe("v48 character questions migration", () => {
+  const dbName = "writr-migration-v48-test";
+  // The characters store string has been unchanged since v21.
+  const CHARACTERS_STORE = "id, projectId, name, role";
+  const CHARACTER_ID = "00000000-0000-4000-8000-0000000000c1";
+  const QUESTION_ID = "00000000-0000-4000-8000-0000000000d1";
+
+  afterEach(async () => {
+    await Dexie.delete(dbName);
+  });
+
+  it.each([
+    ["backfills a missing questions list to empty", undefined, []],
+    [
+      "leaves existing questions untouched",
+      [{ id: QUESTION_ID, question: "What do you want?", answer: "Out." }],
+      [{ id: QUESTION_ID, question: "What do you want?", answer: "Out." }],
+    ],
+  ])("%s", async (_label, seededQuestions, expectedQuestions) => {
+    const oldDb = new Dexie(dbName);
+    oldDb.version(47).stores({ characters: CHARACTERS_STORE });
+    await oldDb.open();
+    await oldDb.table("characters").add({
+      ...makeCharacter({
+        projectId: PROJECT_ID as ProjectId,
+        name: "Legacy Character",
+        dialogueStyle: "Clipped.",
+      }),
+      id: CHARACTER_ID,
+      questions: seededQuestions,
+    });
+    oldDb.close();
+
+    const upgraded = new Dexie(dbName);
+    upgraded.version(47).stores({ characters: CHARACTERS_STORE });
+    upgraded.version(48).upgrade(backfillCharacterQuestionsV48);
+    await upgraded.open();
+    const migrated = await upgraded.table("characters").get(CHARACTER_ID);
+    upgraded.close();
+
+    expect(migrated).toMatchObject({
+      questions: expectedQuestions,
+      name: "Legacy Character",
+      dialogueStyle: "Clipped.",
+    });
+    expect(() => CharacterSchema.parse(migrated)).not.toThrow();
   });
 });

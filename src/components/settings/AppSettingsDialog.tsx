@@ -378,6 +378,9 @@ export function AppSettingsDialog() {
             onNeutralColorChange={handleNeutralColorChange}
             onEditorWidthChange={handleEditorWidthChange}
             onUiDensityChange={handleUiDensityChange}
+            onManageCharacterQuestions={() =>
+              openModal({ id: "character-questions" })
+            }
           />
         )}
 

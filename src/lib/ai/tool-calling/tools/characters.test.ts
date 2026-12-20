@@ -3,6 +3,7 @@ import { db } from "@/db/database";
 import type { ProjectId } from "@/db/schemas";
 import {
   makeCharacter,
+  makeCharacterQuestion,
   makeRelationship,
   resetIdCounter,
 } from "@/test/helpers";
@@ -46,6 +47,44 @@ describe("character tools", () => {
 
     const updated = await db.characters.get(char.id);
     expect(updated?.role).toBe("protagonist");
+  });
+
+  it("update_character answers a matching Q&A question, adds a new one, and keeps the rest", async () => {
+    const fear = makeCharacterQuestion({ question: "What do you fear?" });
+    const hiding = makeCharacterQuestion({
+      question: "What are you hiding?",
+      answer: "A key.",
+    });
+    const char = makeCharacter({
+      projectId,
+      name: "Carol",
+      questions: [fear, hiding],
+    });
+    await db.characters.add(char);
+
+    const result = await executeTool(
+      "update_character",
+      {
+        id: char.id,
+        inCharacterQA: [
+          { question: " What do you fear? ", answer: "Silence." },
+          { question: "Where is home?", answer: "Nowhere now." },
+        ],
+      },
+      ctx,
+    );
+    expect(result.success).toBe(true);
+
+    const updated = await db.characters.get(char.id);
+    expect(updated?.questions).toEqual([
+      { ...fear, answer: "Silence." },
+      hiding,
+      {
+        id: expect.any(String),
+        question: "Where is home?",
+        answer: "Nowhere now.",
+      },
+    ]);
   });
 
   it("delete_character removes the character and its relationships", async () => {

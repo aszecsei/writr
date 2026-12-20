@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   Character,
   CharacterId,
+  CharacterQuestion,
+  CharacterQuestionId,
   CharacterRole,
   EntityImage,
   LocationId,
@@ -23,6 +25,7 @@ interface CharacterFormState {
   weaknesses: string;
   characterArcs: string;
   dialogueStyle: string;
+  questions: Character["questions"];
   backstory: string;
   notes: string;
   linkedCharacterIds: CharacterId[];
@@ -47,6 +50,7 @@ export function useCharacterForm(character: Character | undefined) {
     weaknesses: "",
     characterArcs: "",
     dialogueStyle: "",
+    questions: [],
     backstory: "",
     notes: "",
     linkedCharacterIds: [],
@@ -70,6 +74,7 @@ export function useCharacterForm(character: Character | undefined) {
         weaknesses: character.weaknesses ?? "",
         characterArcs: character.characterArcs ?? "",
         dialogueStyle: character.dialogueStyle ?? "",
+        questions: character.questions ?? [],
         backstory: character.backstory ?? "",
         notes: character.notes ?? "",
         linkedCharacterIds: character.linkedCharacterIds ?? [],
@@ -97,6 +102,8 @@ export function useCharacterForm(character: Character | undefined) {
       form.weaknesses !== (character.weaknesses ?? "") ||
       form.characterArcs !== (character.characterArcs ?? "") ||
       form.dialogueStyle !== (character.dialogueStyle ?? "") ||
+      JSON.stringify(form.questions) !==
+        JSON.stringify(character.questions ?? []) ||
       form.backstory !== (character.backstory ?? "") ||
       form.notes !== (character.notes ?? "") ||
       form.linkedCharacterIds.length !== charLinkedChars.length ||
@@ -180,11 +187,51 @@ export function useCharacterForm(character: Character | undefined) {
     [],
   );
 
+  /** Appends a question with an empty answer and returns its id, or `null`
+   *  when the text is blank or the character already has that question. */
+  function addQuestion(question: string): CharacterQuestionId | null {
+    const text = question.trim();
+    if (!text || form.questions.some((q) => q.question.trim() === text)) {
+      return null;
+    }
+    const id = crypto.randomUUID() as CharacterQuestionId;
+    setFormState((prev) => ({
+      ...prev,
+      questions: [...prev.questions, { id, question: text, answer: "" }],
+    }));
+    return id;
+  }
+
+  const updateQuestion = useCallback(
+    (
+      id: CharacterQuestionId,
+      patch: Partial<Pick<CharacterQuestion, "question" | "answer">>,
+    ) => {
+      setFormState((prev) => ({
+        ...prev,
+        questions: prev.questions.map((q) =>
+          q.id === id ? { ...q, ...patch } : q,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const removeQuestion = useCallback((id: CharacterQuestionId) => {
+    setFormState((prev) => ({
+      ...prev,
+      questions: prev.questions.filter((q) => q.id !== id),
+    }));
+  }, []);
+
   function getUpdatePayload() {
     const aliases = form.aliasesInput
       .split(",")
       .map((a) => a.trim())
       .filter(Boolean);
+    const questions = form.questions.filter(
+      (q) => q.question.trim() || q.answer.trim(),
+    );
     return {
       name: form.name,
       role: form.role,
@@ -199,6 +246,7 @@ export function useCharacterForm(character: Character | undefined) {
       weaknesses: form.weaknesses,
       characterArcs: form.characterArcs,
       dialogueStyle: form.dialogueStyle,
+      questions,
       backstory: form.backstory,
       notes: form.notes,
       linkedCharacterIds: form.linkedCharacterIds,
@@ -220,5 +268,8 @@ export function useCharacterForm(character: Character | undefined) {
     removeImage,
     setPrimaryImage,
     updateImage,
+    addQuestion,
+    updateQuestion,
+    removeQuestion,
   };
 }

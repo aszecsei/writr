@@ -78,6 +78,11 @@ export type AgentDefinitionId = z.infer<typeof AgentDefinitionIdSchema>;
 export const EntityImageIdSchema = z.uuid().brand<"EntityImageId">();
 export type EntityImageId = z.infer<typeof EntityImageIdSchema>;
 
+export const CharacterQuestionIdSchema = z
+  .uuid()
+  .brand<"CharacterQuestionId">();
+export type CharacterQuestionId = z.infer<typeof CharacterQuestionIdSchema>;
+
 export const IndexedChunkIdSchema = z.uuid().brand<"IndexedChunkId">();
 export type IndexedChunkId = z.infer<typeof IndexedChunkIdSchema>;
 

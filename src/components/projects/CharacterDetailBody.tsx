@@ -17,6 +17,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { CharacterQuestions } from "@/components/bible/CharacterQuestions";
 import { ImageGallery } from "@/components/bible/ImageGallery";
 import { RoleBadge } from "@/components/bible/RoleBadge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -99,6 +100,9 @@ export function CharacterDetailBody({
     removeImage,
     setPrimaryImage,
     updateImage,
+    addQuestion,
+    updateQuestion,
+    removeQuestion,
   } = useCharacterForm(character);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -425,6 +429,13 @@ export function CharacterDetailBody({
               className={inputClass}
               labelClassName={labelClass}
               placeholder="Speech patterns, vocabulary, verbal tics..."
+            />
+            <CharacterQuestions
+              questions={form.questions}
+              readOnly={readOnly}
+              onAdd={addQuestion}
+              onUpdate={updateQuestion}
+              onRemove={removeQuestion}
             />
           </section>
 

@@ -1,6 +1,10 @@
 "use client";
 
-import { INPUT_CLASS, LABEL_CLASS } from "@/components/ui/form-styles";
+import {
+  INPUT_CLASS,
+  LABEL_CLASS,
+  LEGEND_CLASS,
+} from "@/components/ui/form-styles";
 import type {
   EditorWidth,
   GoalCountdownDisplay,
@@ -35,6 +39,7 @@ interface GeneralTabContentProps {
   onNeutralColorChange: (color: NeutralColor) => void;
   onEditorWidthChange: (width: EditorWidth) => void;
   onUiDensityChange: (density: UiDensity) => void;
+  onManageCharacterQuestions?: () => void;
 }
 
 export function GeneralTabContent({
@@ -44,6 +49,7 @@ export function GeneralTabContent({
   onNeutralColorChange,
   onEditorWidthChange,
   onUiDensityChange,
+  onManageCharacterQuestions,
 }: GeneralTabContentProps) {
   const stats = useAppStats();
 
@@ -134,6 +140,19 @@ export function GeneralTabContent({
         onEditorWidthChange={onEditorWidthChange}
         onUiDensityChange={onUiDensityChange}
       />
+
+      {onManageCharacterQuestions && (
+        <fieldset>
+          <legend className={LEGEND_CLASS}>Characters</legend>
+          <button
+            type="button"
+            onClick={onManageCharacterQuestions}
+            className="mt-2 text-sm font-medium text-neutral-700 underline underline-offset-2 transition-colors hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-100"
+          >
+            Manage Character Questions
+          </button>
+        </fieldset>
+      )}
     </div>
   );
 }
