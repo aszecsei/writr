@@ -54,6 +54,10 @@ The `custom` provider talks to any OpenAI-compatible endpoint the user configure
 - **Credentials.** A blank key is sent as the placeholder bearer `not-needed`, because the SDK throws on a blank key. `organization` and `project` are set to `null`, so the SDK's `OPENAI_*` env fallbacks never reach the user-chosen host.
 - **No TTS.** The route answers a Custom TTS request with "TTS not supported".
 
+## Errors while streaming
+
+The route pulls the first chunk before it opens the SSE response, so an early upstream failure is a JSON error with its HTTP status. A later failure is sent as a final `{ type: "error", message }` event (`AiStreamEvent` in `types.ts`). The runner keeps the partial assistant message with `error` set, and `MessageList` shows the error at the bottom of that message. The list-level error banner covers runs that failed with no partial message.
+
 ## Client (`client.ts`)
 
 Single entry point for sending an AI request. Features:

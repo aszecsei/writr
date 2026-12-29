@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import type { CompletionParams } from "@/lib/ai/adapters";
 import { PROVIDER_ADAPTERS, resolveChatAdapter } from "@/lib/ai/adapters";
 import { PROVIDERS } from "@/lib/ai/providers";
+import type { AiStreamEvent } from "@/lib/ai/types";
 import { AiRequestSchema } from "./request-schema";
 
 const encoder = new TextEncoder();
@@ -201,7 +202,16 @@ export async function POST(request: NextRequest) {
           );
         } catch (error) {
           logUpstreamError(provider, error);
-          controller.error(error);
+          // Sent as an event because `controller.error()` would discard
+          // queued chunks and reach the client as a generic network error.
+          const event: AiStreamEvent = {
+            type: "error",
+            message: extractUpstreamError(error).message,
+          };
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(event)}\n\n`),
+          );
+          controller.close();
         }
       },
       cancel() {

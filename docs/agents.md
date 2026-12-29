@@ -36,7 +36,7 @@ builtins/
 
 ### Runner protocol
 
-Each iteration posts once to `/api/ai` (`requestIteration`). The runner loops only when the stop chunk says `finishReason: "tool_use"` and at least one tool call arrived; adapters are responsible for reporting `tool_use` whenever they emitted a call. Signed `thinking_block` chunks and Gemini `thoughtSignature`s on tool calls are collected and passed to `finalizeAssistantTurn`, so the accessor replays them on the next request. If `fetch` or the stream read throws, the runner removes the in-progress assistant turn and cancels the reader. An abort then returns `{ aborted: true }`; any other error is rethrown. Tests: `runner.test.ts`.
+Each iteration posts once to `/api/ai` (`requestIteration`). The runner loops only when the stop chunk says `finishReason: "tool_use"` and at least one tool call arrived; adapters are responsible for reporting `tool_use` whenever they emitted a call. Signed `thinking_block` chunks and Gemini `thoughtSignature`s on tool calls are collected and passed to `finalizeAssistantTurn`, so the accessor replays them on the next request. A request fails if `fetch` or the stream read throws, if the route sends an `error` event, or if the stream ends with neither a `stop` chunk nor `[DONE]`. The runner then cancels the reader. An abort removes the in-progress assistant turn and returns `{ aborted: true }`. Any other error is rethrown; if content or reasoning had already streamed, the turn is first finalized with `error` set so the partial message stays, otherwise it is removed. Tests: `runner.test.ts`.
 
 ## Built-in chat agents
 

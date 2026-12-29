@@ -32,6 +32,8 @@ export interface AssistantChatMessage {
   toolCallRefs?: AiToolCall[];
   durationMs?: number;
   finishReason?: FinishReason;
+  /** Why the response failed partway. `content` / `reasoning` hold what arrived. */
+  error?: string;
   /**
    * The full assembled prompt sent to the model on iteration 1, captured for
    * the prompt-inspector dialog. Iteration 2+ assistants don't carry this.

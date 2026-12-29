@@ -41,7 +41,12 @@ function userToAiMessage(m: UserChatMessage): AiMessage {
   };
 }
 
-function assistantToAiMessage(m: AssistantChatMessage): AiMessage {
+/**
+ * Returns `null` for a turn that failed before producing any text (only
+ * reasoning arrived): providers reject an empty assistant message.
+ */
+function assistantToAiMessage(m: AssistantChatMessage): AiMessage | null {
+  if (m.error && !m.content.trim()) return null;
   const out: AiMessage = { role: "assistant", content: m.content };
   if (m.toolCallRefs?.length) {
     out.toolCalls = m.toolCallRefs;
@@ -81,7 +86,8 @@ export function toAiMessages(history: readonly ChatMessage[]): AiMessage[] {
         out.push(userToAiMessage(msg));
       })
       .with({ role: "assistant" }, (msg) => {
-        out.push(assistantToAiMessage(msg));
+        const wire = assistantToAiMessage(msg);
+        if (wire) out.push(wire);
       })
       .with({ role: "tool" }, (msg) => {
         const wire = toolToAiMessage(msg);

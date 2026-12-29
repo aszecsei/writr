@@ -19,6 +19,8 @@ export type AccessorMessageId = string;
 export interface AssistantTurnFinalizeInfo {
   durationMs: number;
   finishReason?: FinishReason;
+  /** Set when the response failed partway; the turn holds what had arrived. */
+  error?: string;
   usage?: AiUsage;
   /** Tool-call references the assistant emitted, if any. */
   toolCallRefs?: AiToolCall[];
@@ -87,8 +89,8 @@ export interface ChatHistoryAccessor {
   ): void;
 
   /**
-   * Mark the assistant turn complete. Implementations persist the duration
-   * and finishReason.
+   * Mark the assistant turn complete, or failed partway when `info.error` is
+   * set. Implementations persist the duration, finishReason and error.
    */
   finalizeAssistantTurn(
     id: AccessorMessageId,
@@ -96,8 +98,8 @@ export interface ChatHistoryAccessor {
   ): void;
 
   /**
-   * Drop an in-progress assistant turn. Used on abort to clean up the
-   * incomplete message before unwinding.
+   * Drop an in-progress assistant turn. Used on abort, and on errors that
+   * arrive before any output, to clean up the message before unwinding.
    */
   removeAssistantTurn(id: AccessorMessageId): void;
 
