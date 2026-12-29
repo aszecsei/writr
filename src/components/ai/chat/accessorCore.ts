@@ -215,6 +215,7 @@ export function makeChatAccessorCore(
           ...m,
           durationMs: info.durationMs,
           finishReason: info.finishReason,
+          error: info.error,
           toolCallRefs: info.toolCallRefs,
         };
         if (finalizeOverlay) finalized = finalizeOverlay(finalized);

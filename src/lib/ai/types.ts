@@ -105,6 +105,12 @@ export type AiStreamChunk =
   | { type: "stop"; finishReason: FinishReason; usage?: AiUsage };
 
 /**
+ * One SSE event from a streaming `/api/ai` response: an adapter chunk, or the
+ * route reporting that the upstream failed after streaming had begun.
+ */
+export type AiStreamEvent = AiStreamChunk | { type: "error"; message: string };
+
+/**
  * Everything one request to `/api/ai` needs to reach a provider. Build it with
  * `resolveConnection()` (`providers.ts`) and check it with
  * `getConnectionError()` before sending. The one-shot helpers in `client.ts`

@@ -77,6 +77,18 @@ interface MessageListProps {
   onEnterNested?: (toolMessageId: ChatMessageId) => void;
 }
 
+function ErrorBanner({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="mt-2 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950 dark:text-red-400"
+    >
+      <AlertCircle size={14} className="mt-0.5 shrink-0" />
+      <p className="min-w-0 break-words">{message}</p>
+    </div>
+  );
+}
+
 function StopReasonBanner({ reason }: { reason: FinishReason }) {
   // `tool_use` is a normal mid-iteration state — the runner continues the
   // loop after dispatching tools — so it must never render as an error.
@@ -194,6 +206,9 @@ export function MessageList({
     showContinueButton &&
     lastNonToolGroup?.kind === "assistant" &&
     lastNonToolGroup.msg.finishReason === "length";
+  // A run that failed mid-response shows its error on that message instead.
+  const lastMessageShowsError =
+    lastNonToolGroup?.kind === "assistant" && !!lastNonToolGroup.msg.error;
 
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -456,6 +471,7 @@ export function MessageList({
               {msg.finishReason && (
                 <StopReasonBanner reason={msg.finishReason} />
               )}
+              {msg.error && <ErrorBanner message={msg.error} />}
             </div>
           );
         }
@@ -494,12 +510,7 @@ export function MessageList({
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-primary-600 dark:border-neutral-700 dark:border-t-primary-400" />
         </div>
       )}
-      {error && (
-        <div className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950 dark:text-red-400">
-          <AlertCircle size={14} className="mt-0.5 shrink-0" />
-          <p>{error}</p>
-        </div>
-      )}
+      {error && !lastMessageShowsError && <ErrorBanner message={error} />}
       {lightboxUrl && (
         <ImageLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} />
       )}

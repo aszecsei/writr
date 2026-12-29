@@ -10,6 +10,7 @@ import { isTerminalToolStatus } from "../tool-calling";
 import type {
   AiResponse,
   AiStreamChunk,
+  AiStreamEvent,
   AiUsage,
   FinishReason,
   ThinkingBlock,
@@ -45,16 +46,16 @@ interface IterationResult {
 
 /**
  * POST one iteration to `/api/ai` and collect its result, forwarding
- * content/reasoning chunks into the accessor as they arrive. Throws on
- * transport errors (including aborts); the caller owns turn cleanup. The
+ * content/reasoning chunks to `onChunk` as they arrive. Throws on transport
+ * errors (including aborts), on an `error` event, and on a stream that ends
+ * before its `stop` chunk or `[DONE]`; the caller owns turn cleanup. The
  * stream reader is cancelled on every exit that didn't drain it, so an
  * abort or error releases the upstream connection.
  */
 async function requestIteration(
   requestBody: object,
   stream: boolean,
-  history: RunAgentOptions["history"],
-  assistantId: string,
+  onChunk: (chunk: AiStreamChunk) => void,
   signal: AbortSignal | undefined,
 ): Promise<IterationResult> {
   const result: IterationResult = {
@@ -83,13 +84,10 @@ async function requestIteration(
     // Replay the non-streamed content as a single chunk so the accessor's
     // streaming-aware view (chat panel) can render it the same way.
     if (data.content) {
-      history.appendChunk(assistantId, { type: "content", text: data.content });
+      onChunk({ type: "content", text: data.content });
     }
     if (data.reasoning) {
-      history.appendChunk(assistantId, {
-        type: "reasoning",
-        text: data.reasoning,
-      });
+      onChunk({ type: "reasoning", text: data.reasoning });
     }
     for (const tc of data.toolCalls ?? []) {
       result.toolCalls.push({
@@ -122,6 +120,9 @@ async function requestIteration(
       const { done, value } = await reader.read();
       if (done) {
         drained = true;
+        if (!result.finishReason) {
+          throw new Error("The response ended unexpectedly.");
+        }
         break;
       }
 
@@ -135,13 +136,16 @@ async function requestIteration(
         const json = trimmed.slice(6);
         if (json === "[DONE]") break streamLoop;
 
-        let chunk: AiStreamChunk | undefined;
+        let chunk: AiStreamEvent | undefined;
         try {
-          chunk = JSON.parse(json) as AiStreamChunk;
+          chunk = JSON.parse(json) as AiStreamEvent;
         } catch {
           continue;
         }
 
+        if (chunk.type === "error") {
+          throw new Error(chunk.message);
+        }
         // `stop` is terminal accounting and skips the accessor forward.
         if (chunk.type === "stop") {
           result.finishReason = chunk.finishReason;
@@ -162,12 +166,12 @@ async function requestIteration(
           .with({ type: "thinking_block" }, (c) => {
             result.thinkingBlocks.push(c.block);
           })
-          .with({ type: "reasoning" }, () => {
-            history.appendChunk(assistantId, chunk);
+          .with({ type: "reasoning" }, (c) => {
+            onChunk(c);
           })
           .with({ type: "content" }, (c) => {
             result.content += c.text;
-            history.appendChunk(assistantId, chunk);
+            onChunk(c);
           })
           .exhaustive();
       }
@@ -284,23 +288,33 @@ export async function runAgent(
         : {}),
     };
 
+    let hasOutput = false;
     let iterationResult: IterationResult;
     try {
       iterationResult = await requestIteration(
         requestBody,
         stream,
-        history,
-        assistantId,
+        (chunk) => {
+          hasOutput = true;
+          history.appendChunk(assistantId, chunk);
+        },
         signal,
       );
     } catch (err) {
-      // Drop the in-progress assistant turn so the UI doesn't show a
-      // half-rendered message. The accessor's `removeAssistantTurn` owns
-      // cleanup of any pending tool messages (this iteration created none).
-      history.removeAssistantTurn(assistantId);
       if (isAbortError(err, signal)) {
+        history.removeAssistantTurn(assistantId);
         aborted = true;
         break;
+      }
+      // Keep whatever the user was already reading. Tool calls collected
+      // before the failure are dropped: they were never dispatched.
+      if (hasOutput) {
+        history.finalizeAssistantTurn(assistantId, {
+          durationMs: Date.now() - startTime,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      } else {
+        history.removeAssistantTurn(assistantId);
       }
       throw err;
     }

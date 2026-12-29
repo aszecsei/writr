@@ -187,6 +187,34 @@ describe("POST /api/ai", () => {
     expect((await response.json()).error).toBe("TTS not supported");
   });
 
+  it("delivers streamed chunks, then an error event, when the upstream fails mid-stream", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(PROVIDER_ADAPTERS.anthropic, "stream").mockImplementation(
+      async function* () {
+        yield { type: "content", text: "partial" };
+        throw new Error("Overloaded");
+      },
+    );
+
+    const response = await post({
+      model: "claude-sonnet-4-5",
+      provider: "anthropic",
+      apiKey: "sk-ant-test",
+      messages: [{ role: "user", content: "Hi" }],
+      stream: true,
+    });
+    const events = (await response.text())
+      .trim()
+      .split("\n\n")
+      .map((e) => JSON.parse(e.replace("data: ", "")));
+    vi.restoreAllMocks();
+
+    expect(events).toEqual([
+      { type: "content", text: "partial" },
+      { type: "error", message: "Overloaded" },
+    ]);
+  });
+
   describe("models", () => {
     afterEach(() => {
       vi.restoreAllMocks();

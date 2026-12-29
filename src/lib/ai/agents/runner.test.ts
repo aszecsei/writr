@@ -228,7 +228,67 @@ describe("runAgent", () => {
     expect(calls.removed).toEqual(["a1"]);
   });
 
-  it("removes the turn and rethrows a non-abort stream error", async () => {
+  it.each([
+    {
+      name: "the connection drops",
+      end: (c: ReadableStreamDefaultController) =>
+        c.error(new TypeError("network down")),
+      message: "network down",
+    },
+    {
+      name: "the route sends an error event",
+      end: (c: ReadableStreamDefaultController) => {
+        c.enqueue(
+          new TextEncoder().encode(
+            `data: ${JSON.stringify({ type: "error", message: "Overloaded" })}\n\n`,
+          ),
+        );
+        c.close();
+      },
+      message: "Overloaded",
+    },
+    {
+      name: "the stream closes without a stop chunk",
+      end: (c: ReadableStreamDefaultController) => c.close(),
+      message: "The response ended unexpectedly.",
+    },
+  ])(
+    "keeps partial output with the error and rethrows when $name",
+    async ({ end, message }) => {
+      let pulls = 0;
+      fetchMock.mockResolvedValueOnce(
+        new Response(
+          new ReadableStream(
+            {
+              pull(c) {
+                if (pulls++ > 0) return end(c);
+                c.enqueue(
+                  new TextEncoder().encode(
+                    `data: ${JSON.stringify({ type: "content", text: "partial" })}\n\n`,
+                  ),
+                );
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+          { status: 200 },
+        ),
+      );
+      const { history, calls } = recordingHistory();
+
+      await expect(runAgent({ agent, model, history })).rejects.toThrow(
+        message,
+      );
+
+      expect(calls.chunks).toEqual([{ type: "content", text: "partial" }]);
+      expect(calls.removed).toEqual([]);
+      expect(calls.finalized).toEqual([
+        { id: "a1", info: { durationMs: expect.any(Number), error: message } },
+      ]);
+    },
+  );
+
+  it("removes the turn and rethrows a stream error that precedes any output", async () => {
     fetchMock.mockResolvedValueOnce(
       new Response(
         new ReadableStream({

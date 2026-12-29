@@ -9,6 +9,25 @@ describe("toAiMessages", () => {
     expect(out).toEqual([{ role: "user", content: "hello" }]);
   });
 
+  it("sends a failed turn's partial text but omits one that has no text", () => {
+    const out = toAiMessages([
+      userMsg({ content: "go" }),
+      assistantMsg({ content: "partial", error: "Overloaded" }),
+      userMsg({ id: id("u2"), content: "again" }),
+      assistantMsg({
+        id: id("a2"),
+        content: "",
+        reasoning: "hmm",
+        error: "Overloaded",
+      }),
+    ]);
+    expect(out).toEqual([
+      { role: "user", content: "go" },
+      { role: "assistant", content: "partial" },
+      { role: "user", content: "again" },
+    ]);
+  });
+
   it("wraps selectedText into a <selected-text> block, including the chapter id when set", () => {
     const plain = toAiMessages([
       userMsg({ content: "rewrite", selectedText: "the quick brown fox" }),
