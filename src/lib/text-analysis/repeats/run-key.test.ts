@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { ChapterId } from "@/db/schemas";
 import { DEFAULT_HOLE_DELIMITERS } from "@/lib/holes";
-import { makeRepeatRunKey } from "./run-key";
+import { createRepeatRunKey } from "./run-key";
 
-const a = { id: "a" as ChapterId, content: "First chapter." };
-const b = { id: "b" as ChapterId, content: "Second chapter." };
+const updatedAt = "2026-06-10T00:00:00.000Z";
+const a = { id: "a" as ChapterId, content: "First chapter.", updatedAt };
+const b = { id: "b" as ChapterId, content: "Second chapter.", updatedAt };
 
 describe("makeRepeatRunKey", () => {
+  const makeRepeatRunKey = createRepeatRunKey();
   const base = makeRepeatRunKey([a, b], "prose", DEFAULT_HOLE_DELIMITERS);
 
   it("changes when a chapter's text changes", () => {
-    const edited = { ...b, content: "Second chapter, revised." };
+    const edited = {
+      ...b,
+      content: "Second chapter, revised.",
+      updatedAt: "2026-06-11T00:00:00.000Z",
+    };
     expect(
       makeRepeatRunKey([a, edited], "prose", DEFAULT_HOLE_DELIMITERS),
     ).not.toBe(base);

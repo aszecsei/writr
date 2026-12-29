@@ -33,7 +33,10 @@ async function getNlp(): Promise<typeof nlpFn> {
       ]);
       nlp.extend(speech);
       return nlp;
-    })();
+    })().catch((error) => {
+      nlpPromise = null;
+      throw error;
+    });
   }
   return nlpPromise;
 }

@@ -41,6 +41,13 @@ describe("analysis cache", () => {
     expect(getCachedAnalysis("ch-1", newKey)).toBeNull();
   });
 
+  it("misses when the same text is parsed in a different mode", () => {
+    const prose = makeAnalysisCacheKey("2026-06-10", DELIMITERS, "prose");
+    const script = makeAnalysisCacheKey("2026-06-10", DELIMITERS, "screenplay");
+    setCachedAnalysis("ch-1", prose, makeAnalysis("ch-1"));
+    expect(getCachedAnalysis("ch-1", script)).toBeNull();
+  });
+
   it("misses when hole delimiters change", () => {
     const bracketKey = makeAnalysisCacheKey("2026-06-10", DELIMITERS);
     const braceKey = makeAnalysisCacheKey("2026-06-10", {

@@ -1,3 +1,4 @@
+import type { ProjectMode } from "@/db/schemas";
 import type { HoleDelimiters } from "@/lib/holes";
 import type { ChapterAnalysis } from "./types";
 
@@ -7,7 +8,7 @@ import type { ChapterAnalysis } from "./types";
  * unchanged chapters while the panel is open or reopened within a session.
  *
  * Keyed by chapter id; an entry is valid only while the chapter's
- * updatedAt and the configured hole delimiters both match.
+ * updatedAt, parser mode and configured hole delimiters all match.
  */
 
 export const MAX_ENTRIES = 500;
@@ -22,8 +23,9 @@ const cache = new Map<string, CacheEntry>();
 export function makeAnalysisCacheKey(
   updatedAt: string,
   delimiters: HoleDelimiters,
+  mode: ProjectMode = "prose",
 ): string {
-  return `${updatedAt}|${delimiters.open}|${delimiters.close}`;
+  return `${updatedAt}|${mode}|${delimiters.open}|${delimiters.close}`;
 }
 
 export function getCachedAnalysis(

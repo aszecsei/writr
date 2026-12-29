@@ -9,7 +9,7 @@ import {
 import { DEFAULT_HOLE_DELIMITERS } from "@/lib/holes";
 import { idle } from "@/lib/idle";
 import { findRepeatedPassages } from "@/lib/text-analysis/repeats/find-repeats";
-import { makeRepeatRunKey } from "@/lib/text-analysis/repeats/run-key";
+import { createRepeatRunKey } from "@/lib/text-analysis/repeats/run-key";
 import { tokenizeChapter } from "@/lib/text-analysis/repeats/tokenize";
 import type { RepeatReport } from "@/lib/text-analysis/repeats/types";
 import { chapterPlainParagraphs } from "@/lib/text-analysis/strip";
@@ -94,13 +94,19 @@ export function useRepeatedPassages(
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
   const activeRun = useRef<{ cancelled: boolean } | null>(null);
+  const [makeRepeatRunKey] = useState(createRepeatRunKey);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    setContextId("project");
+    setCompleted(lastRuns.get(projectId) ?? null);
+    setRunning(false);
+    setProgress({ done: 0, total: 0 });
+    setError(null);
+    return () => {
       if (activeRun.current) activeRun.current.cancelled = true;
-    },
-    [],
-  );
+      activeRun.current = null;
+    };
+  }, [projectId]);
 
   const run = (): void => {
     const context = contexts?.find((c) => c.id === contextId);
@@ -166,7 +172,7 @@ export function useRepeatedPassages(
       makeRepeatRunKey(chaptersOf(context, byId), mode, delimiters) !==
         completed.runKey
     );
-  }, [completed, contexts, byId, mode, delimiters]);
+  }, [completed, contexts, byId, mode, delimiters, makeRepeatRunKey]);
 
   return {
     contexts,
