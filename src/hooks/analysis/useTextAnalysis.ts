@@ -23,10 +23,11 @@ import {
 } from "@/lib/text-analysis";
 import { useAppSettings } from "../data/useAppSettings";
 
-type TextAnalysisStatus = "loading" | "computing" | "done" | "empty";
+type TextAnalysisStatus = "loading" | "computing" | "done" | "empty" | "error";
 
 export interface TextAnalysisResult {
   status: TextAnalysisStatus;
+  retry?: () => void;
   progress: { done: number; total: number };
   /** Set when the scope is a single chapter. */
   chapter: ChapterAnalysis | null;
@@ -96,8 +97,7 @@ function scopeKey(scope: AnalysisScope | null): string {
  * Deterministic text-pattern analysis for a chapter, a project's manuscript,
  * or every manuscript in the library. Results are computed on demand on the
  * main thread, chunked across idle callbacks so the editor stays responsive,
- * and memoized per chapter in an in-memory cache keyed by `updatedAt` and
- * the hole delimiters.
+ * and memoized per chapter by `updatedAt`, parser mode and hole delimiters.
  */
 export function useTextAnalysis(
   scope: AnalysisScope | null,
@@ -137,34 +137,37 @@ export function useTextAnalysis(
   const [analyses, setAnalyses] = useState<ChapterAnalysis[] | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [isComputing, setIsComputing] = useState(false);
-  // Tracks whether this scope has produced results before, so the first
-  // open computes immediately while edit-driven recomputes are debounced.
-  const hasResultsRef = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Only a new scope or an explicit retry should bypass the edit debounce.
+  const lastAttemptRef = useRef<number | null>(null);
 
   // Drop the previous scope's results immediately so a freshly opened
   // chapter never briefly shows another chapter's numbers.
   // biome-ignore lint/correctness/useExhaustiveDependencies: key change is the reset signal
   useEffect(() => {
-    hasResultsRef.current = false;
+    lastAttemptRef.current = null;
     setAnalyses(null);
+    setFailed(false);
+    setIsComputing(false);
   }, [key]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: delimiters tracked by value (open/close), not identity
+  // biome-ignore lint/correctness/useExhaustiveDependencies: track delimiters by value
   useEffect(() => {
     if (!inputs || !settings) return;
 
+    const debounce = lastAttemptRef.current === attempt;
+    lastAttemptRef.current = attempt;
     let cancelled = false;
     const isCancelled = () => cancelled;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const cached = new Map<string, ChapterAnalysis>();
     const pending: AnalysisInput[] = [];
+    const keyFor = (input: AnalysisInput) =>
+      makeAnalysisCacheKey(input.chapter.updatedAt, delimiters, input.mode);
     for (const input of inputs) {
-      const cacheKey = makeAnalysisCacheKey(
-        input.chapter.updatedAt,
-        delimiters,
-      );
-      const hit = getCachedAnalysis(input.chapter.id, cacheKey);
+      const hit = getCachedAnalysis(input.chapter.id, keyFor(input));
       if (hit) {
         cached.set(input.chapter.id, hit);
       } else {
@@ -174,36 +177,42 @@ export function useTextAnalysis(
 
     const finish = (results: ChapterAnalysis[]) => {
       if (cancelled) return;
-      hasResultsRef.current = true;
       setAnalyses(results);
-      setIsComputing(false);
       setProgress({ done: inputs.length, total: inputs.length });
     };
 
     if (pending.length === 0) {
+      setFailed(false);
+      setIsComputing(false);
       finish(inputs.map((i) => cached.get(i.chapter.id) as ChapterAnalysis));
       return;
     }
 
     const run = async () => {
       setIsComputing(true);
+      setFailed(false);
       setProgress({ done: cached.size, total: inputs.length });
-      for (const input of pending) {
-        const analysis = await analyzeChapter(input, delimiters, isCancelled);
-        if (cancelled || analysis === null) return;
-        setCachedAnalysis(
-          input.chapter.id,
-          makeAnalysisCacheKey(input.chapter.updatedAt, delimiters),
-          analysis,
-        );
-        cached.set(input.chapter.id, analysis);
-        setProgress({ done: cached.size, total: inputs.length });
-        await idle();
+      try {
+        for (const input of pending) {
+          const analysis = await analyzeChapter(input, delimiters, isCancelled);
+          if (cancelled || analysis === null) return;
+          setCachedAnalysis(input.chapter.id, keyFor(input), analysis);
+          cached.set(input.chapter.id, analysis);
+          setProgress({ done: cached.size, total: inputs.length });
+          await idle();
+        }
+        finish(inputs.map((i) => cached.get(i.chapter.id) as ChapterAnalysis));
+      } catch (error) {
+        if (!cancelled) {
+          console.error("[useTextAnalysis] Text analysis failed:", error);
+          setFailed(true);
+        }
+      } finally {
+        if (!cancelled) setIsComputing(false);
       }
-      finish(inputs.map((i) => cached.get(i.chapter.id) as ChapterAnalysis));
     };
 
-    if (hasResultsRef.current) {
+    if (debounce) {
       timer = setTimeout(run, RECOMPUTE_DEBOUNCE_MS);
     } else {
       void run();
@@ -213,40 +222,35 @@ export function useTextAnalysis(
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [inputs, settings, delimiters.open, delimiters.close]);
+  }, [inputs, settings, delimiters.open, delimiters.close, attempt]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scope is keyed by `key`
-  return useMemo((): TextAnalysisResult => {
-    if (!scope) {
-      return { status: "empty", progress, chapter: null, aggregate: null };
-    }
-    if (!inputs || !settings || analyses === null) {
-      // First computation for this scope: no stale data to show, but the
-      // progress counter is already meaningful.
-      return {
-        status: isComputing ? "computing" : "loading",
-        progress,
-        chapter: null,
-        aggregate: null,
-      };
-    }
-    if (inputs.length === 0) {
-      return { status: "empty", progress, chapter: null, aggregate: null };
-    }
-    const status: TextAnalysisStatus = isComputing ? "computing" : "done";
+  const metrics = useMemo(() => {
+    if (!scope || !analyses?.length) return { chapter: null, aggregate: null };
     if (scope.level === "chapter") {
-      return {
-        status,
-        progress,
-        chapter: analyses[0] ?? null,
-        aggregate: null,
-      };
+      return { chapter: analyses[0], aggregate: null };
     }
+    return { chapter: null, aggregate: aggregateAnalyses(scope, analyses) };
+  }, [key, analyses]);
+
+  if (!scope || inputs?.length === 0) {
+    return { status: "empty", progress, chapter: null, aggregate: null };
+  }
+  if (failed) {
     return {
-      status,
+      status: "error",
+      retry: () => setAttempt((n) => n + 1),
+      progress,
+      ...metrics,
+    };
+  }
+  if (!inputs || !settings || analyses === null) {
+    return {
+      status: isComputing ? "computing" : "loading",
       progress,
       chapter: null,
-      aggregate: aggregateAnalyses(scope, analyses),
+      aggregate: null,
     };
-  }, [key, inputs, settings, analyses, isComputing, progress]);
+  }
+  return { status: isComputing ? "computing" : "done", progress, ...metrics };
 }

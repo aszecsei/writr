@@ -214,6 +214,6 @@ export function emptyCounts(): AnalysisCounts {
     lyAdverbs: 0,
     glueWords: 0,
     stickySentences: 0,
-    wordFrequency: {},
+    wordFrequency: Object.create(null),
   };
 }

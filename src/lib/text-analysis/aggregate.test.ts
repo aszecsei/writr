@@ -40,6 +40,21 @@ describe("aggregateAnalyses", () => {
     ["dragon", "scales", "littered", "the", "path"],
   ]);
 
+  it("counts constructor as a word in chapters and aggregates", () => {
+    const a = chapterOf("a", sentencesFromWords([["constructor", "draft"]]));
+    const b = chapterOf("b", sentencesFromWords([["constructor"]]));
+    expect(a.counts.wordFrequency.constructor).toBe(1);
+    expect(a.derived.vocabulary.ttr).toBe(1);
+
+    const merged = aggregateAnalyses(SCOPE, [a, b]);
+    expect(merged.derived.vocabulary.ttr).toBeCloseTo(2 / 3);
+    expect(merged.derived.vocabulary.rootTtr).toBeCloseTo(2 / Math.sqrt(3));
+    expect(merged.derived.topWords[0]).toEqual({
+      word: "constructor",
+      count: 2,
+    });
+  });
+
   it("matches direct computation on the concatenated input", () => {
     const merged = aggregateAnalyses(SCOPE, [
       chapterOf("a", chapterA),

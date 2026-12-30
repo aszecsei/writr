@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { BUTTON_PRIMARY } from "@/components/ui/button-styles";
 import { useTextAnalysis } from "@/hooks/analysis/useTextAnalysis";
 import { useActiveProject } from "@/hooks/data/useProject";
 import { getTerm } from "@/lib/terminology";
@@ -95,6 +96,23 @@ export function AnalysisPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto">
+        {result.status === "error" && (
+          <p
+            role="alert"
+            className="bg-amber-50 px-3 py-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+          >
+            {analysis
+              ? "Text analysis could not finish. Showing the last results."
+              : "Text analysis could not finish."}{" "}
+            <button
+              type="button"
+              className={`${BUTTON_PRIMARY} !px-2.5 !py-1 !text-xs`}
+              onClick={result.retry}
+            >
+              Try again
+            </button>
+          </p>
+        )}
         {result.status === "empty" ||
         (result.status === "done" && !analysis) ? (
           <p className="px-3 py-3 text-xs text-neutral-400 dark:text-neutral-500">
