@@ -172,9 +172,9 @@ export function CharactersPageBody({ projectId }: CharactersPageBodyProps) {
                         </span>
                       )}
                     </div>
-                    {character.description && (
+                    {character.summary && (
                       <p className="mt-1 text-xs leading-relaxed text-neutral-500 line-clamp-2 dark:text-neutral-400">
-                        {character.description}
+                        {character.summary}
                       </p>
                     )}
                     {(aliases.length > 0 ||

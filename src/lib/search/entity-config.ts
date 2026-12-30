@@ -33,6 +33,7 @@ export const entityConfigs: Record<SearchableEntityType, EntityGroupConfig> = {
     searchableFields: [
       "name",
       "aliases",
+      "summary",
       "description",
       "personality",
       "motivations",
