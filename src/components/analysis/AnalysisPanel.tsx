@@ -96,9 +96,14 @@ export function AnalysisPanel() {
       )}
 
       <div className="flex-1 overflow-y-auto">
-        {result.status === "error" ? (
-          <p role="alert" className="px-3 py-3 text-xs">
-            Text analysis could not finish.{" "}
+        {result.status === "error" && (
+          <p
+            role="alert"
+            className="bg-amber-50 px-3 py-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+          >
+            {analysis
+              ? "Text analysis could not finish. Showing the last results."
+              : "Text analysis could not finish."}{" "}
             <button
               type="button"
               className={`${BUTTON_PRIMARY} !px-2.5 !py-1 !text-xs`}
@@ -107,8 +112,9 @@ export function AnalysisPanel() {
               Try again
             </button>
           </p>
-        ) : result.status === "empty" ||
-          (result.status === "done" && !analysis) ? (
+        )}
+        {result.status === "empty" ||
+        (result.status === "done" && !analysis) ? (
           <p className="px-3 py-3 text-xs text-neutral-400 dark:text-neutral-500">
             Nothing to analyze yet — write something first.
           </p>

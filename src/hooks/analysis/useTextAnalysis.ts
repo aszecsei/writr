@@ -139,24 +139,25 @@ export function useTextAnalysis(
   const [isComputing, setIsComputing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // Tracks whether this scope has produced results before, so the first
-  // open computes immediately while edit-driven recomputes are debounced.
-  const hasResultsRef = useRef(false);
+  // Only a new scope or an explicit retry should bypass the edit debounce.
+  const lastAttemptRef = useRef<number | null>(null);
 
   // Drop the previous scope's results immediately so a freshly opened
   // chapter never briefly shows another chapter's numbers.
   // biome-ignore lint/correctness/useExhaustiveDependencies: key change is the reset signal
   useEffect(() => {
-    hasResultsRef.current = false;
+    lastAttemptRef.current = null;
     setAnalyses(null);
     setFailed(false);
     setIsComputing(false);
   }, [key]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: track delimiters by value and rerun on retry
+  // biome-ignore lint/correctness/useExhaustiveDependencies: track delimiters by value
   useEffect(() => {
     if (!inputs || !settings) return;
 
+    const debounce = lastAttemptRef.current === attempt;
+    lastAttemptRef.current = attempt;
     let cancelled = false;
     const isCancelled = () => cancelled;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -176,7 +177,6 @@ export function useTextAnalysis(
 
     const finish = (results: ChapterAnalysis[]) => {
       if (cancelled) return;
-      hasResultsRef.current = true;
       setAnalyses(results);
       setProgress({ done: inputs.length, total: inputs.length });
     };
@@ -202,9 +202,9 @@ export function useTextAnalysis(
           await idle();
         }
         finish(inputs.map((i) => cached.get(i.chapter.id) as ChapterAnalysis));
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          hasResultsRef.current = false;
+          console.error("[useTextAnalysis] Text analysis failed:", error);
           setFailed(true);
         }
       } finally {
@@ -212,7 +212,7 @@ export function useTextAnalysis(
       }
     };
 
-    if (hasResultsRef.current) {
+    if (debounce) {
       timer = setTimeout(run, RECOMPUTE_DEBOUNCE_MS);
     } else {
       void run();
@@ -225,46 +225,32 @@ export function useTextAnalysis(
   }, [inputs, settings, delimiters.open, delimiters.close, attempt]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scope is keyed by `key`
-  return useMemo((): TextAnalysisResult => {
-    if (!scope) {
-      return { status: "empty", progress, chapter: null, aggregate: null };
-    }
-    if (failed) {
-      return {
-        status: "error",
-        retry: () => setAttempt((n) => n + 1),
-        progress,
-        chapter: null,
-        aggregate: null,
-      };
-    }
-    if (!inputs || !settings || analyses === null) {
-      // First computation for this scope: no stale data to show, but the
-      // progress counter is already meaningful.
-      return {
-        status: isComputing ? "computing" : "loading",
-        progress,
-        chapter: null,
-        aggregate: null,
-      };
-    }
-    if (inputs.length === 0) {
-      return { status: "empty", progress, chapter: null, aggregate: null };
-    }
-    const status: TextAnalysisStatus = isComputing ? "computing" : "done";
+  const metrics = useMemo(() => {
+    if (!scope || !analyses?.length) return { chapter: null, aggregate: null };
     if (scope.level === "chapter") {
-      return {
-        status,
-        progress,
-        chapter: analyses[0] ?? null,
-        aggregate: null,
-      };
+      return { chapter: analyses[0], aggregate: null };
     }
+    return { chapter: null, aggregate: aggregateAnalyses(scope, analyses) };
+  }, [key, analyses]);
+
+  if (!scope || inputs?.length === 0) {
+    return { status: "empty", progress, chapter: null, aggregate: null };
+  }
+  if (failed) {
     return {
-      status,
+      status: "error",
+      retry: () => setAttempt((n) => n + 1),
+      progress,
+      ...metrics,
+    };
+  }
+  if (!inputs || !settings || analyses === null) {
+    return {
+      status: isComputing ? "computing" : "loading",
       progress,
       chapter: null,
-      aggregate: aggregateAnalyses(scope, analyses),
+      aggregate: null,
     };
-  }, [key, inputs, settings, analyses, isComputing, failed, progress]);
+  }
+  return { status: isComputing ? "computing" : "done", progress, ...metrics };
 }
